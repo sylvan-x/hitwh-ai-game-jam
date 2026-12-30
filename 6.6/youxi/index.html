@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>巨浪向前冲 - 悠闲冲浪</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            min-height: 100vh;
+            background: linear-gradient(135deg, #0a2e5c 0%, #0b3b6b 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', 'Poppins', system-ui, sans-serif;
+            touch-action: none;
+        }
+
+        .game-wrapper {
+            position: relative;
+            border-radius: 28px;
+            box-shadow: 0 25px 45px rgba(0, 0, 0, 0.4);
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            cursor: pointer;
+            background: linear-gradient(180deg, #0d4f8b 0%, #1a6ab5 50%, #2c8fd4 100%);
+        }
+
+        .ui-panel {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 16px 20px;
+            display: flex;
+            justify-content: space-between;
+            background: linear-gradient(180deg, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0) 100%);
+            pointer-events: none;
+            z-index: 20;
+        }
+
+        .score-box, .combo-box, .shield-box {
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(12px);
+            padding: 8px 20px;
+            border-radius: 60px;
+            border: 1px solid rgba(255, 215, 0, 0.35);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .score-box {
+            color: #ffd966;
+            font-size: 22px;
+            font-weight: bold;
+            font-family: monospace;
+        }
+
+        .score-box span {
+            color: #ffaa44;
+            font-size: 28px;
+            margin-right: 6px;
+        }
+
+        .combo-box {
+            color: #ffaa66;
+            font-size: 18px;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .combo-value {
+            font-size: 32px;
+            font-weight: bold;
+            color: #ff6633;
+            margin-left: 8px;
+        }
+
+        .shield-box {
+            color: #88ccff;
+            font-size: 14px;
+            padding: 8px 16px;
+        }
+
+        .gameover-panel {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.82);
+            backdrop-filter: blur(14px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .gameover-panel.show {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .gameover-card {
+            text-align: center;
+            background: rgba(10, 30, 50, 0.8);
+            padding: 35px 45px;
+            border-radius: 60px;
+            border: 2px solid #ffaa55;
+            box-shadow: 0 20px 35px rgba(0,0,0,0.5);
+            transform: scale(0.9);
+            transition: transform 0.3s ease;
+        }
+
+        .gameover-panel.show .gameover-card {
+            transform: scale(1);
+        }
+
+        .gameover-card h1 {
+            font-size: 48px;
+            color: #ffaa55;
+            margin-bottom: 20px;
+        }
+
+        .final-score {
+            font-size: 52px;
+            font-weight: bold;
+            color: #ffdd99;
+            margin: 20px 0;
+        }
+
+        .restart-btn {
+            background: linear-gradient(135deg, #ff884d, #ff6633);
+            border: none;
+            padding: 14px 42px;
+            margin-top: 20px;
+            border-radius: 50px;
+            font-size: 24px;
+            font-weight: bold;
+            color: white;
+            cursor: pointer;
+            transition: 0.08s linear;
+            box-shadow: 0 7px 0 #c04a1a;
+        }
+
+        .restart-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 3px 0 #c04a1a;
+        }
+
+        .jump-button {
+            position: absolute;
+            bottom: 25px;
+            right: 25px;
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: rgba(255, 200, 80, 0.85);
+            backdrop-filter: blur(12px);
+            border: 3px solid rgba(255, 220, 100, 0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 42px;
+            font-weight: bold;
+            color: white;
+            text-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            pointer-events: auto;
+            touch-action: manipulation;
+            cursor: pointer;
+            transition: 0.05s linear;
+            z-index: 30;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+
+        .jump-button:active {
+            transform: scale(0.92);
+            background: rgba(255, 200, 80, 1);
+        }
+
+        @media (max-width: 600px) {
+            .jump-button {
+                width: 65px;
+                height: 65px;
+                font-size: 36px;
+                bottom: 20px;
+                right: 20px;
+            }
+        }
+
+        .tip {
+            position: absolute;
+            bottom: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.5);
+            padding: 6px 16px;
+            border-radius: 40px;
+            font-size: 12px;
+            color: rgba(255,255,255,0.7);
+            pointer-events: none;
+            font-family: monospace;
+            white-space: nowrap;
+        }
+
+        .trick-pop {
+            position: absolute;
+            top: 30%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.75);
+            backdrop-filter: blur(10px);
+            color: #ffcc55;
+            padding: 8px 24px;
+            border-radius: 50px;
+            font-size: 20px;
+            font-weight: bold;
+            white-space: nowrap;
+            pointer-events: none;
+            z-index: 25;
+            font-family: monospace;
+        }
+
+        .invincible-timer {
+            position: absolute;
+            top: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(8px);
+            padding: 8px 24px;
+            border-radius: 40px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #88ffaa;
+            pointer-events: none;
+            font-family: monospace;
+            white-space: nowrap;
+            z-index: 15;
+        }
+
+        .sound-toggle {
+            position: absolute;
+            bottom: 25px;
+            left: 25px;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255,255,255,0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            cursor: pointer;
+            pointer-events: auto;
+            z-index: 30;
+        }
+
+        @media (max-width: 600px) {
+            .sound-toggle {
+                width: 45px;
+                height: 45px;
+                font-size: 20px;
+                bottom: 20px;
+                left: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="game-wrapper">
+    <canvas id="gameCanvas" width="800" height="500"></canvas>
+    
+    <div class="ui-panel">
+        <div class="score-box">🏄 <span id="scoreDisplay">0</span></div>
+        <div class="shield-box" id="shieldDisplay">🛡️ 无敌中</div>
+        <div class="combo-box">🔥 连击<span id="comboDisplay" class="combo-value">1</span></div>
+    </div>
+    
+    <div class="jump-button" id="jumpButton">⬆</div>
+    <div class="sound-toggle" id="soundToggle">🔊</div>
+    
+    <div class="invincible-timer" id="invincibleTimer">🛡️ 无敌保护 10s</div>
+    <div class="tip">↑ 空格 或 右下角按钮 | 空中再按一次做特技</div>
+    <div class="trick-pop" id="trickMessage" style="display: none;">⚡</div>
+    
+    <div class="gameover-panel" id="gameoverPanel">
+        <div class="gameover-card">
+            <h1>🌊 浪花翻滚 🌊</h1>
+            <div class="final-score">🏆 <span id="finalScoreSpan">0</span></div>
+            <button class="restart-btn" id="restartBtn">🏄 再冲一次</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function(){
+        // ========== 音效系统 ==========
+        let soundEnabled = true;
+        
+        // 创建音频对象
+        const bgmAudio = new Audio('assets/bgm.mp3');
+        const goldAudio = new Audio('assets/gold.wav');
+        const jumpAudio = new Audio('assets/jump.wav');
+        
+        // 设置音效属性
+        bgmAudio.loop = true;
+        bgmAudio.volume = 0.5;
+        goldAudio.volume = 0.4;
+        jumpAudio.volume = 0.5;
+        
+        // 尝试加载音频，如果文件不存在则静默失败
+        let bgmLoaded = false;
+        let goldLoaded = false;
+        let jumpLoaded = false;
+        
+        bgmAudio.addEventListener('canplaythrough', () => { bgmLoaded = true; });
+        goldAudio.addEventListener('canplaythrough', () => { goldLoaded = true; });
+        jumpAudio.addEventListener('canplaythrough', () => { jumpLoaded = true; });
+        
+        // 预加载
+        bgmAudio.load();
+        goldAudio.load();
+        jumpAudio.load();
+        
+        function playBGM() {
+            if (!soundEnabled) return;
+            if (bgmLoaded) {
+                bgmAudio.play().catch(e => console.log('BGM播放失败:', e));
+            } else {
+                // 等待加载完成再播放
+                bgmAudio.addEventListener('canplaythrough', () => {
+                    if (soundEnabled) bgmAudio.play().catch(e => console.log('BGM播放失败:', e));
+                }, { once: true });
+            }
+        }
+        
+        function stopBGM() {
+            bgmAudio.pause();
+            bgmAudio.currentTime = 0;
+        }
+        
+        function playGoldSound() {
+            if (!soundEnabled) return;
+            if (goldLoaded) {
+                goldAudio.currentTime = 0;
+                goldAudio.play().catch(e => console.log('金币音效播放失败:', e));
+            }
+        }
+        
+        function playJumpSound() {
+            if (!soundEnabled) return;
+            if (jumpLoaded) {
+                jumpAudio.currentTime = 0;
+                jumpAudio.play().catch(e => console.log('跳跃音效播放失败:', e));
+            }
+        }
+        
+        // 音效开关
+        const soundToggleBtn = document.getElementById('soundToggle');
+        soundToggleBtn.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            soundToggleBtn.textContent = soundEnabled ? '🔊' : '🔇';
+            if (!soundEnabled) {
+                bgmAudio.pause();
+            } else if (gameActive) {
+                playBGM();
+            }
+        });
+        
+        // ========== 游戏核心 ==========
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = 800;
+        canvas.height = 500;
+        
+        // 超慢速度
+        const BASE_SPEED = 1.2;
+        let currentSpeed = BASE_SPEED;
+        const MAX_SPEED = 2.2;
+        
+        // 游戏状态
+        let gameActive = true;
+        let score = 0;
+        let combo = 1;
+        let distance = 0;
+        
+        // 无敌保护
+        let isInvincible = true;
+        let invincibleTimer = 10.0;
+        let gameStartTime = 0;
+        
+        // 玩家
+        const PLAYER_X = 400;
+        let playerY = 370;
+        const PLAYER_WIDTH = 28;
+        const PLAYER_HEIGHT = 30;
+        
+        // 跳跃系统
+        let isOnGround = true;
+        let isJumping = false;
+        let yVelocity = 0;
+        const GRAVITY = 0.42;
+        const JUMP_FORCE = -10.0;
+        
+        // 特技
+        let isInAir = false;
+        let trickPerformed = false;
+        let trickCountThisJump = 0;
+        
+        // 海浪
+        let waveOffset = 0;
+        let onWavePeak = false;
+        
+        // 世界物体
+        let obstacles = [];
+        let coins = [];
+        let spawnCounter = 0;
+        let coinSpawnCounter = 0;
+        
+        const SPAWN_X_RIGHT = 780;
+        
+        // UI 元素
+        const scoreSpan = document.getElementById('scoreDisplay');
+        const comboSpan = document.getElementById('comboDisplay');
+        const finalScoreSpan = document.getElementById('finalScoreSpan');
+        const gameoverDiv = document.getElementById('gameoverPanel');
+        const restartButton = document.getElementById('restartBtn');
+        const trickMsgDiv = document.getElementById('trickMessage');
+        const shieldDisplay = document.getElementById('shieldDisplay');
+        const invincibleTimerDiv = document.getElementById('invincibleTimer');
+        
+        let trickMsgTimeout = null;
+        function showTrickMessage(msg) {
+            trickMsgDiv.style.display = 'block';
+            trickMsgDiv.textContent = msg;
+            if (trickMsgTimeout) clearTimeout(trickMsgTimeout);
+            trickMsgTimeout = setTimeout(() => {
+                trickMsgDiv.style.display = 'none';
+            }, 520);
+        }
+        
+        function updateUI() {
+            scoreSpan.innerText = Math.floor(score);
+            comboSpan.innerText = combo;
+        }
+        
+        function addScore(amount) {
+            score += amount * combo;
+            updateUI();
+        }
+        
+        // 生成障碍物
+        function spawnObstacle() {
+            const yPos = 365 + (Math.random() - 0.5) * 30;
+            const types = [
+                { name: '礁石', color: '#8B5A2B', radius: 14, icon: '🪨' },
+                { name: '水雷', color: '#BB5555', radius: 12, icon: '💣' },
+                { name: '鲨鱼', color: '#2F6F8F', radius: 16, icon: '🦈' }
+            ];
+            const type = types[Math.floor(Math.random() * 3)];
+            obstacles.push({
+                x: SPAWN_X_RIGHT,
+                y: yPos,
+                radius: type.radius,
+                color: type.color,
+                name: type.name,
+                icon: type.icon,
+                passedFlag: false
+            });
+        }
+        
+        // 生成金币
+        function spawnCoin() {
+            const yPos = 360 + (Math.random() - 0.5) * 40;
+            coins.push({
+                x: SPAWN_X_RIGHT,
+                y: yPos,
+                radius: 10,
+                collected: false,
+                value: 25
+            });
+        }
+        
+        function spawnCoinLine() {
+            const count = 2 + Math.floor(Math.random() * 4);
+            for (let i = 0; i < count; i++) {
+                const yPos = 350 + (Math.random() - 0.5) * 60;
+                coins.push({
+                    x: SPAWN_X_RIGHT + i * 8,
+                    y: yPos,
+                    radius: 10,
+                    collected: false,
+                    value: 25
+                });
+            }
+        }
+        
+        // 重置游戏
+        function restartGame() {
+            gameActive = true;
+            score = 0;
+            combo = 1;
+            currentSpeed = BASE_SPEED;
+            distance = 0;
+            playerY = 370;
+            isOnGround = true;
+            isJumping = false;
+            yVelocity = 0;
+            isInAir = false;
+            trickPerformed = false;
+            trickCountThisJump = 0;
+            
+            isInvincible = true;
+            invincibleTimer = 10.0;
+            gameStartTime = performance.now() / 1000;
+            shieldDisplay.innerText = '🛡️ 无敌中';
+            invincibleTimerDiv.style.display = 'block';
+            invincibleTimerDiv.innerText = '🛡️ 无敌保护 10s';
+            
+            obstacles = [];
+            coins = [];
+            spawnCounter = 60;
+            coinSpawnCounter = 30;
+            
+            updateUI();
+            gameoverDiv.classList.remove('show');
+            
+            // 重启背景音乐
+            if (soundEnabled) {
+                stopBGM();
+                playBGM();
+            }
+        }
+        
+        function gameOver() {
+            if (!gameActive) return;
+            gameActive = false;
+            finalScoreSpan.innerText = Math.floor(score);
+            gameoverDiv.classList.add('show');
+            if (soundEnabled) {
+                stopBGM();
+            }
+        }
+        
+        // 碰撞检测
+        function checkObstacleCollision(obs) {
+            const dx = Math.abs(PLAYER_X - obs.x);
+            const dy = Math.abs(playerY - obs.y);
+            return dx < (PLAYER_WIDTH/2 + obs.radius) && dy < (PLAYER_HEIGHT/2 + obs.radius);
+        }
+        
+        function checkCoinCollect(coin) {
+            const dx = Math.abs(PLAYER_X - coin.x);
+            const dy = Math.abs(playerY - coin.y);
+            return dx < 18 && dy < 18;
+        }
+        
+        // 更新世界
+        function updateWorld() {
+            if (!gameActive) return;
+            
+            // 更新无敌计时
+            if (isInvincible) {
+                const now = performance.now() / 1000;
+                const elapsed = now - gameStartTime;
+                const remaining = Math.max(0, 10 - elapsed);
+                invincibleTimer = remaining;
+                invincibleTimerDiv.innerText = `🛡️ 无敌保护 ${remaining.toFixed(1)}s`;
+                
+                if (remaining <= 0) {
+                    isInvincible = false;
+                    shieldDisplay.innerText = '';
+                    invincibleTimerDiv.style.display = 'none';
+                }
+            }
+            
+            distance += currentSpeed * 0.06;
+            if (currentSpeed < MAX_SPEED && distance > 2000) {
+                currentSpeed += 0.0005;
+            }
+            score += Math.floor(currentSpeed * 0.04);
+            updateUI();
+            
+            // 生成障碍物（无敌期间不生成）
+            if (!isInvincible) {
+                if (spawnCounter <= 0) {
+                    if (Math.random() < 0.35) spawnObstacle();
+                    spawnCounter = 80 + Math.floor(Math.random() * 60);
+                } else {
+                    spawnCounter--;
+                }
+            } else {
+                if (spawnCounter <= 0) {
+                    spawnCounter = 50;
+                } else {
+                    spawnCounter--;
+                }
+            }
+            
+            // 生成金币
+            if (coinSpawnCounter <= 0) {
+                if (Math.random() < 0.6) {
+                    spawnCoinLine();
+                } else {
+                    spawnCoin();
+                }
+                coinSpawnCounter = 70 + Math.floor(Math.random() * 50);
+            } else {
+                coinSpawnCounter--;
+            }
+            
+            waveOffset += 0.02;
+            const isPeak = Math.abs(Math.sin(waveOffset)) > 0.95;
+            onWavePeak = isPeak;
+            
+            // 障碍物移动
+            for (let i = 0; i < obstacles.length; i++) {
+                obstacles[i].x -= currentSpeed * 1.0;
+                if (obstacles[i].x + 40 < 0) {
+                    obstacles.splice(i,1);
+                    i--;
+                    continue;
+                }
+                if (!isInvincible && checkObstacleCollision(obstacles[i])) {
+                    gameOver();
+                    return;
+                }
+                if (obstacles[i].x + obstacles[i].radius < PLAYER_X - 20 && !obstacles[i].passedFlag) {
+                    obstacles[i].passedFlag = true;
+                    if (!isInvincible) addScore(8);
+                }
+            }
+            
+            // 金币移动和收集
+            for (let i = 0; i < coins.length; i++) {
+                coins[i].x -= currentSpeed * 1.0;
+                if (coins[i].x + 25 < 0) {
+                    coins.splice(i,1);
+                    i--;
+                    continue;
+                }
+                if (!coins[i].collected && checkCoinCollect(coins[i])) {
+                    coins[i].collected = true;
+                    addScore(coins[i].value);
+                    showTrickMessage('💰 +' + coins[i].value);
+                    playGoldSound();  // 金币音效
+                    coins.splice(i,1);
+                    i--;
+                }
+            }
+        }
+        
+        // 玩家跳跃更新
+        function updatePlayer() {
+            if (!gameActive) return;
+            
+            if (!isOnGround) {
+                yVelocity += GRAVITY;
+                playerY += yVelocity;
+                isInAir = true;
+                if (playerY >= 370) {
+                    playerY = 370;
+                    isOnGround = true;
+                    isJumping = false;
+                    isInAir = false;
+                    if (trickCountThisJump > 0) {
+                        let bonus = trickCountThisJump * 80 * combo;
+                        addScore(bonus);
+                        combo++;
+                        showTrickMessage(`✨ 特技连击 x${trickCountThisJump} +${bonus}`);
+                        trickCountThisJump = 0;
+                    } else if (combo > 1) {
+                        combo = Math.max(1, combo-1);
+                    }
+                    trickPerformed = false;
+                    updateUI();
+                }
+            } else {
+                if (jumpRequested) {
+                    yVelocity = JUMP_FORCE;
+                    isOnGround = false;
+                    isJumping = true;
+                    isInAir = true;
+                    trickCountThisJump = 0;
+                    trickPerformed = false;
+                    jumpRequested = false;
+                    playJumpSound();  // 跳跃音效
+                    if (onWavePeak) {
+                        addScore(25);
+                        showTrickMessage('🌊 浪尖起跳 +25');
+                    }
+                }
+            }
+            
+            if (isInAir && !trickPerformed && trickKeyPressed) {
+                trickPerformed = true;
+                trickCountThisJump++;
+                addScore(35);
+                showTrickMessage('🤙 特技 +35');
+                playJumpSound();  // 特技音效
+                trickKeyPressed = false;
+            }
+            
+            if (combo > 10) combo = 10;
+        }
+        
+        // 绘图
+        function draw() {
+            ctx.clearRect(0, 0, 800, 500);
+            
+            const skyGrd = ctx.createLinearGradient(0, 0, 0, 300);
+            skyGrd.addColorStop(0, '#4fb0e8');
+            skyGrd.addColorStop(1, '#7acdf5');
+            ctx.fillStyle = skyGrd;
+            ctx.fillRect(0, 0, 800, 300);
+            
+            ctx.fillStyle = '#3a9fe0';
+            ctx.fillRect(0, 300, 800, 200);
+            
+            ctx.beginPath();
+            for (let x = 0; x <= 800; x += 25) {
+                const yWave = 360 + Math.sin(x * 0.025 + waveOffset) * 10;
+                if (x === 0) ctx.moveTo(x, yWave);
+                else ctx.lineTo(x, yWave);
+            }
+            ctx.lineTo(800, 500);
+            ctx.lineTo(0, 500);
+            ctx.fillStyle = '#4aafe8';
+            ctx.fill();
+            
+            for (let i = 0; i < 30; i++) {
+                let fx = (Date.now() * 0.002 + i * 55) % 820;
+                let fy = 358 + Math.sin(fx * 0.03 + waveOffset) * 8;
+                ctx.fillStyle = `rgba(255,255,240,${0.3 + Math.sin(Date.now()*0.004+i)*0.2})`;
+                ctx.beginPath();
+                ctx.arc(fx, fy, 2.5, 0, Math.PI*2);
+                ctx.fill();
+            }
+            
+            for (let obs of obstacles) {
+                ctx.fillStyle = obs.color;
+                ctx.beginPath();
+                ctx.arc(obs.x, obs.y, obs.radius-2, 0, Math.PI*2);
+                ctx.fill();
+                ctx.font = `${obs.radius+8}px "Segoe UI"`;
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(obs.icon, obs.x-12, obs.y-10);
+            }
+            
+            for (let coin of coins) {
+                ctx.fillStyle = '#FFD966';
+                ctx.beginPath();
+                ctx.arc(coin.x, coin.y, 9, 0, Math.PI*2);
+                ctx.fill();
+                ctx.fillStyle = '#FFA500';
+                ctx.font = '16px monospace';
+                ctx.fillText('💰', coin.x-8, coin.y+4);
+            }
+            
+            if (isInvincible) {
+                ctx.beginPath();
+                ctx.arc(PLAYER_X, playerY, 30, 0, Math.PI*2);
+                ctx.fillStyle = 'rgba(100, 200, 255, 0.25)';
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(PLAYER_X, playerY, 35, 0, Math.PI*2);
+                ctx.strokeStyle = 'rgba(150, 220, 255, 0.6)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+            
+            ctx.save();
+            if (isInAir) {
+                ctx.fillStyle = '#FF8C42';
+                ctx.fillRect(PLAYER_X-18, playerY-14, 36, 30);
+                ctx.fillStyle = '#E67E22';
+                ctx.fillRect(PLAYER_X-22, playerY-4, 44, 8);
+                ctx.fillStyle = '#F5CBA7';
+                ctx.beginPath();
+                ctx.arc(PLAYER_X-8, playerY-10, 7, 0, Math.PI*2);
+                ctx.arc(PLAYER_X+8, playerY-10, 7, 0, Math.PI*2);
+                ctx.fill();
+                ctx.fillStyle = '#2C3E50';
+                ctx.beginPath();
+                ctx.arc(PLAYER_X-8, playerY-12, 2.5, 0, Math.PI*2);
+                ctx.arc(PLAYER_X+8, playerY-12, 2.5, 0, Math.PI*2);
+                ctx.fill();
+            } else {
+                ctx.fillStyle = '#FF8C42';
+                ctx.fillRect(PLAYER_X-18, playerY-12, 36, 28);
+                ctx.fillStyle = '#E67E22';
+                ctx.fillRect(PLAYER_X-22, playerY-2, 44, 7);
+                ctx.fillStyle = '#F5CBA7';
+                ctx.beginPath();
+                ctx.arc(PLAYER_X-8, playerY-8, 7, 0, Math.PI*2);
+                ctx.arc(PLAYER_X+8, playerY-8, 7, 0, Math.PI*2);
+                ctx.fill();
+                ctx.fillStyle = '#2C3E50';
+                ctx.beginPath();
+                ctx.arc(PLAYER_X-8, playerY-10, 2.5, 0, Math.PI*2);
+                ctx.arc(PLAYER_X+8, playerY-10, 2.5, 0, Math.PI*2);
+                ctx.fill();
+                ctx.fillStyle = '#CD7F32';
+                ctx.fillRect(PLAYER_X-22, playerY+5, 44, 6);
+            }
+            ctx.restore();
+            
+            if (onWavePeak && isOnGround && !isJumping) {
+                ctx.fillStyle = 'rgba(255,245,150,0.45)';
+                ctx.beginPath();
+                ctx.ellipse(PLAYER_X+4, playerY+10, 18, 8, 0, 0, Math.PI*2);
+                ctx.fill();
+            }
+            
+            ctx.beginPath();
+            ctx.arc(PLAYER_X, playerY+8, 18, 0, Math.PI*2);
+            ctx.fillStyle = 'rgba(255,255,200,0.12)';
+            ctx.fill();
+        }
+        
+        // 输入控制
+        let jumpRequested = false;
+        let trickKeyPressed = false;
+        
+        function handleKeyboard(e, isDown) {
+            const key = e.key;
+            if (key === 'ArrowUp' || key === ' ' || key === 'w' || key === 'W') {
+                if (isDown && gameActive) {
+                    if (isOnGround) {
+                        jumpRequested = true;
+                    } else if (isInAir && !trickPerformed) {
+                        trickKeyPressed = true;
+                    }
+                }
+                e.preventDefault();
+            }
+        }
+        
+        window.addEventListener('keydown', (e) => handleKeyboard(e, true));
+        window.addEventListener('keyup', (e) => {
+            const key = e.key;
+            if (key === 'ArrowUp' || key === ' ' || key === 'w' || key === 'W') {
+                e.preventDefault();
+            }
+        });
+        
+        const jumpBtn = document.getElementById('jumpButton');
+        
+        jumpBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (!gameActive) return;
+            if (isOnGround) {
+                jumpRequested = true;
+            } else if (isInAir && !trickPerformed) {
+                trickKeyPressed = true;
+            }
+        });
+        jumpBtn.addEventListener('touchend', (e) => {
+            e.preventDefault();
+        });
+        jumpBtn.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            if (!gameActive) return;
+            if (isOnGround) {
+                jumpRequested = true;
+            } else if (isInAir && !trickPerformed) {
+                trickKeyPressed = true;
+            }
+        });
+        jumpBtn.addEventListener('mouseup', (e) => {
+            e.preventDefault();
+        });
+        
+        restartButton.addEventListener('click', () => restartGame());
+        restartButton.addEventListener('touchend', (e) => { e.preventDefault(); restartGame(); });
+        
+        document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+        
+        function gameLoop() {
+            updateWorld();
+            updatePlayer();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // 用户首次交互后播放BGM（浏览器策略要求）
+        function initAudio() {
+            if (soundEnabled) {
+                playBGM();
+            }
+            document.removeEventListener('click', initAudio);
+            document.removeEventListener('touchstart', initAudio);
+        }
+        document.addEventListener('click', initAudio);
+        document.addEventListener('touchstart', initAudio);
+        
+        restartGame();
+        gameLoop();
+    })();
+</script>
+</body>
+</html>

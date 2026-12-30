@@ -1,0 +1,999 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>荫凉守护·冰淇淋求生</title>
+    <style>
+      :root{
+        --sand-0:#fff1c6;
+        --sand-1:#ffd88a;
+        --sand-2:#f6b65f;
+        --sea:#3aa3b5;
+        --ink:#1d1a12;
+        --card: rgba(255, 248, 232, .78);
+        --line: rgba(29, 26, 18, .18);
+        --accent:#ff6a3a;
+        --good:#2a9d68;
+        --bad:#c94b36;
+        --shadow: rgba(29, 26, 18, .28);
+      }
+      html,body{height:100%;margin:0;background:radial-gradient(1200px 700px at 40% 10%, var(--sand-0), var(--sand-1) 60%, var(--sand-2)); overflow:hidden;}
+      body{font-family: "STKaiti","KaiTi","Microsoft YaHei UI","PingFang SC",system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:var(--ink);}
+      #wrap{position:fixed;inset:0;display:grid;place-items:stretch}
+      canvas{width:100%;height:100%;display:block}
+      .hud{position:fixed;inset:16px 16px auto 16px;display:flex;gap:12px;align-items:flex-start;pointer-events:none;user-select:none}
+      .pill{pointer-events:none;background:rgba(255,255,255,.38);backdrop-filter: blur(8px);border:1px solid var(--line);border-radius:999px;padding:8px 12px;box-shadow:0 12px 28px rgba(0,0,0,.08)}
+      .mono{font-variant-numeric:tabular-nums}
+      .bag{display:flex;gap:8px;align-items:center}
+      .slot{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.28);display:grid;place-items:center;box-shadow:0 10px 22px rgba(0,0,0,.06)}
+      .slot b{font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;font-size:12px;opacity:.65;position:absolute;transform:translate(-12px,-12px)}
+      .slot i{font-style:normal;font-size:18px;line-height:1}
+      .tip{position:fixed;left:16px;right:16px;bottom:14px;display:flex;justify-content:center;pointer-events:none}
+      .tip .pill{max-width:min(760px, calc(100vw - 32px));text-align:center;font-size:14px;opacity:.92}
+      .overlay{position:fixed;inset:0;display:none;place-items:center;padding:24px;background:radial-gradient(900px 540px at 50% 35%, rgba(255, 246, 224, .62), rgba(255, 216, 138, .28) 55%, rgba(246, 182, 95, .18));}
+      .overlay.show{display:grid}
+      .card{width:min(820px, calc(100vw - 32px));border-radius:22px;background:var(--card);border:1px solid var(--line);box-shadow:0 30px 70px rgba(0,0,0,.18);padding:22px 22px 18px;backdrop-filter: blur(10px)}
+      .head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:10px}
+      h1{margin:0;font-size:34px;letter-spacing:.5px}
+      .stamp{display:flex;gap:10px;align-items:center}
+      .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 6px rgba(255,106,58,.18)}
+      .stamp span{font-size:12px;letter-spacing:.8px;opacity:.8}
+      .grid{display:grid;grid-template-columns: 1.1fr .9fr;gap:14px}
+      .panel{border-radius:16px;border:1px dashed rgba(29,26,18,.22);padding:14px 14px 12px;background:rgba(255,255,255,.22)}
+      .panel h2{margin:0 0 8px;font-size:16px;opacity:.9}
+      .panel ul{margin:0;padding-left:16px;display:grid;gap:6px}
+      .panel li{line-height:1.35}
+      .k{display:inline-flex;gap:6px;align-items:center}
+      .key{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 6px;border-radius:8px;border:1px solid rgba(29,26,18,.22);background:rgba(255,255,255,.38);font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px}
+      .row{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:12px;flex-wrap:wrap}
+      button{appearance:none;border:none;border-radius:14px;padding:12px 14px;cursor:pointer;background:linear-gradient(180deg, #ff8a58, #ff5a2a);color:#1d0f0b;font-weight:700;letter-spacing:.5px;box-shadow:0 16px 30px rgba(255,90,42,.22), 0 2px 0 rgba(0,0,0,.14);transition: transform .12s ease, filter .12s ease}
+      button:hover{transform: translateY(-1px);filter:saturate(1.05)}
+      button:active{transform: translateY(1px)}
+      .muted{opacity:.75}
+      .stats{display:grid;grid-template-columns: repeat(3, 1fr);gap:10px;margin-top:12px}
+      .stat{border-radius:14px;border:1px solid rgba(29,26,18,.18);background:rgba(255,255,255,.26);padding:10px 12px}
+      .stat em{display:block;font-style:normal;font-size:12px;opacity:.75}
+      .stat strong{display:block;font-size:18px;margin-top:2px}
+      @media (max-width: 760px){
+        .grid{grid-template-columns: 1fr}
+        h1{font-size:30px}
+        .stats{grid-template-columns:1fr 1fr}
+      }
+    </style>
+  </head>
+  <body>
+    <div id="wrap">
+      <canvas id="c"></canvas>
+    </div>
+
+    <div class="hud" id="hud" aria-hidden="true">
+      <div class="pill mono" id="timePill">存活：00:00</div>
+      <div class="pill bag">
+        <span class="muted">背包</span>
+        <div class="slot"><b>1</b><i id="slot1">·</i></div>
+        <div class="slot"><b>2</b><i id="slot2">·</i></div>
+      </div>
+      <div class="pill muted" id="msgPill" style="display:none"></div>
+    </div>
+
+    <div class="tip" aria-hidden="true">
+      <div class="pill muted">
+        拖住鼠标让树荫跟随 · <span class="k"><span class="key">Space</span>拾取</span> · <span class="k"><span class="key">1</span>/<span class="key">2</span>释放</span> · 完美防护/小乌云更容易等到雨水
+      </div>
+    </div>
+
+    <div class="overlay show" id="start">
+      <div class="card">
+        <div class="head">
+          <div>
+            <h1>荫凉守护·冰淇淋求生</h1>
+            <div class="muted">暖黄沙滩上的一片阴影，就是你唯一的家。</div>
+          </div>
+          <div class="stamp">
+            <div class="dot"></div>
+            <span>DEEPSEEK RNG</span>
+          </div>
+        </div>
+        <div class="grid">
+          <div class="panel">
+            <h2>规则</h2>
+            <ul>
+              <li>冰淇淋自动漫游；日晒会持续融化变小，融化完毕即结束。</li>
+              <li>树荫半透明、跟随鼠标但有滞后；游戏越久滞后越高且树荫逐步缩小。</li>
+              <li>阴影内停止融化并少量恢复；连续 30 秒完美防护必触发雨水回春，平时也有小概率随机落雨。</li>
+              <li>事件生物偶尔出现：蝴蝶盘旋短时扩大阴影范围；麻雀啄伤冰淇淋缩水。</li>
+            </ul>
+          </div>
+          <div class="panel">
+            <h2>操作</h2>
+            <ul>
+              <li><span class="k"><span class="key">鼠标</span>拖拽树荫</span>：按住左键移动树荫目标点。</li>
+              <li><span class="k"><span class="key">Space</span></span>：树荫包裹道具时拾取入背包（上限 2）。</li>
+              <li><span class="k"><span class="key">1</span>/<span class="key">2</span></span>：释放背包对应格道具。</li>
+              <li><span class="k"><span class="key">R</span></span>：结算后快速重开。</li>
+            </ul>
+          </div>
+          <div class="panel">
+            <h2>道具</h2>
+            <ul>
+              <li>💧 矿泉水：立刻恢复一截体积（越后期回复越少）。</li>
+              <li>☁ 小乌云：短时间减弱日晒融化，并提高“随机雨水”出现概率。</li>
+              <li>⛱ 遮阳伞：短时间自带随身阴影（即使没在树荫里也不融化）。</li>
+              <li>🔆 反光镜片：当麻雀落在阴影里时使用，可用刺眼反光把它赶走（否则白白浪费）。</li>
+              <li>🌬 热风丸：短时间吹乱路线、跑得更快，且融化更快。</li>
+            </ul>
+          </div>
+        </div>
+        <div class="row">
+          <div class="muted">提示：后期负面道具增多，别把树荫浪费在错误的东西上。</div>
+          <button id="btnStart">开始守护（Enter）</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="over">
+      <div class="card">
+        <div class="head">
+          <div>
+            <h1>融化了</h1>
+            <div class="muted" id="overLine">你在沙滩上留住了最后一口凉意。</div>
+          </div>
+          <div class="stamp">
+            <div class="dot"></div>
+            <span>DEEPSEEK RNG</span>
+          </div>
+        </div>
+        <div class="stats">
+          <div class="stat"><em>存活时间</em><strong id="stTime">00:00</strong></div>
+          <div class="stat"><em>拾取道具</em><strong id="stPick">0</strong></div>
+          <div class="stat"><em>使用道具</em><strong id="stUse">0</strong></div>
+          <div class="stat"><em>麻雀啄伤</em><strong id="stSparrow">0</strong></div>
+          <div class="stat"><em>蝴蝶盘旋</em><strong id="stButterfly">0</strong></div>
+          <div class="stat"><em>雨水触发</em><strong id="stRain">0</strong></div>
+        </div>
+        <div class="row">
+          <div class="muted">按 R 立刻再来一局。</div>
+          <button id="btnRetry">再来一局</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const $ = (id) => document.getElementById(id)
+      const cv = $("c")
+      const ctx = cv.getContext("2d", { alpha: true })
+      const startEl = $("start")
+      const overEl = $("over")
+      const hudEl = $("hud")
+      const timePill = $("timePill")
+      const msgPill = $("msgPill")
+      const slot1 = $("slot1")
+      const slot2 = $("slot2")
+      const btnStart = $("btnStart")
+      const btnRetry = $("btnRetry")
+      const stTime = $("stTime")
+      const stPick = $("stPick")
+      const stUse = $("stUse")
+      const stSparrow = $("stSparrow")
+      const stButterfly = $("stButterfly")
+      const stRain = $("stRain")
+      const overLine = $("overLine")
+
+      const icons = {
+        water: "💧",
+        cloud: "☁",
+        umbrella: "⛱",
+        mirror: "🔆",
+        hotpill: "🌬"
+      }
+      const names = {
+        water: "矿泉水",
+        cloud: "小乌云",
+        umbrella: "遮阳伞",
+        mirror: "反光镜片",
+        hotpill: "热风丸"
+      }
+
+      const loadImg = (src) => {
+        const img = new Image()
+        const o = { img, ok: false, w: 0, h: 0 }
+        img.decoding = "async"
+        img.onload = () => { o.ok = true; o.w = img.naturalWidth || img.width; o.h = img.naturalHeight || img.height }
+        img.onerror = () => { o.ok = false }
+        img.src = src
+        return o
+      }
+
+      const assets = {
+        bg: loadImg("bg.png.png"),
+        butterfly: loadImg("bird_butterfly.png.png"),
+        sparrow: loadImg("bird_sparrow.png.png"),
+        ice: loadImg("ice.png.png")
+      }
+
+      const randSeed = (Date.now() ^ (Math.random() * 1e9)) >>> 0
+      let rngS = randSeed
+      const rng = () => (rngS = (rngS ^ (rngS << 13)) >>> 0, rngS = (rngS ^ (rngS >>> 17)) >>> 0, rngS = (rngS ^ (rngS << 5)) >>> 0, (rngS >>> 0) / 4294967296)
+      const rndi = (a, b) => (a + Math.floor(rng() * (b - a + 1)))
+      const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
+      const lerp = (a, b, t) => a + (b - a) * t
+      const dist2 = (ax, ay, bx, by) => { const dx = ax - bx, dy = ay - by; return dx * dx + dy * dy }
+      const rrPath = (c, x, y, w, h, r) => {
+        r = Math.max(0, Math.min(r, w * 0.5, h * 0.5))
+        c.moveTo(x + r, y)
+        c.arcTo(x + w, y, x + w, y + h, r)
+        c.arcTo(x + w, y + h, x, y + h, r)
+        c.arcTo(x, y + h, x, y, r)
+        c.arcTo(x, y, x + w, y, r)
+      }
+
+      const input = { mx: 0, my: 0, down: false, has: false }
+      const wv = { w: 0, h: 0, dpr: 1 }
+
+      const state = {
+        mode: "start",
+        t: 0,
+        dt: 0,
+        last: 0,
+        difficulty: 0,
+        sunMult: 1,
+        sunT: 0,
+        umbrellaT: 0,
+        hotT: 0,
+        mirrorT: 0,
+        shadeBoost: 1,
+        shadeBoostT: 0,
+        sparrowCd: 0,
+        rainRollCd: 0,
+        rainT: 0,
+        msgT: 0,
+        msg: "",
+        stats: { picked: 0, used: 0, sparrow: 0, butterfly: 0, rain: 0 }
+      }
+
+      const ice = { x: 0, y: 0, vx: 0, vy: 0, r: 0, rMax: 0, perfect: 0, lastR: 0 }
+      const shade = { x: 0, y: 0, tx: 0, ty: 0, r: 0, baseR: 0, follow: 0.14 }
+
+      let items = []
+      let critters = []
+      let rain = []
+      let bag = [null, null]
+
+      const fmtTime = (s) => {
+        s = Math.max(0, Math.floor(s))
+        const m = Math.floor(s / 60)
+        const r = s % 60
+        return String(m).padStart(2, "0") + ":" + String(r).padStart(2, "0")
+      }
+
+      const setMsg = (text, t = 1.8) => {
+        state.msg = text
+        state.msgT = t
+        msgPill.textContent = text
+        msgPill.style.display = "block"
+      }
+
+      const clearMsg = () => {
+        state.msg = ""
+        state.msgT = 0
+        msgPill.style.display = "none"
+      }
+
+      const resize = () => {
+        const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1))
+        wv.dpr = dpr
+        wv.w = Math.floor(window.innerWidth)
+        wv.h = Math.floor(window.innerHeight)
+        cv.width = Math.floor(wv.w * dpr)
+        cv.height = Math.floor(wv.h * dpr)
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      }
+
+      const pickItemType = () => {
+        const k = clamp(state.t / 120, 0, 1)
+        const goodW = lerp(1.0, 0.35, k)
+        const badW = lerp(0.25, 1.1, k)
+        const pool = [
+          ["water", 1.0 * goodW],
+          ["cloud", 0.85 * goodW],
+          ["umbrella", 0.65 * goodW],
+          ["mirror", 0.7 * badW],
+          ["hotpill", 0.6 * badW]
+        ]
+        let sum = 0
+        for (const [, w] of pool) sum += w
+        let t = rng() * sum
+        for (const [id, w] of pool) { t -= w; if (t <= 0) return id }
+        return "water"
+      }
+
+      const spawnItem = () => {
+        const pad = 60
+        const x = rndi(pad, Math.max(pad + 1, wv.w - pad))
+        const y = rndi(Math.floor(wv.h * 0.22), Math.max(Math.floor(wv.h * 0.22) + 1, wv.h - pad))
+        const type = pickItemType()
+        const r = 14
+        items.push({ x, y, r, type, wob: rng() * 6.28 })
+      }
+
+      const spawnCritter = (kind) => {
+        const side = rndi(0, 3)
+        const pad = 30
+        let x = 0, y = 0
+        if (side === 0) { x = -pad; y = rndi(pad, wv.h - pad) }
+        if (side === 1) { x = wv.w + pad; y = rndi(pad, wv.h - pad) }
+        if (side === 2) { x = rndi(pad, wv.w - pad); y = -pad }
+        if (side === 3) { x = rndi(pad, wv.w - pad); y = wv.h + pad }
+        const t = 0
+        critters.push({ x, y, vx: 0, vy: 0, t, kind, hit: false, life: kind === "butterfly" ? 3.8 : 2.3 })
+      }
+
+      const resetGame = () => {
+        state.t = 0
+        state.difficulty = 0
+        state.sunMult = 1
+        state.sunT = 0
+        state.umbrellaT = 0
+        state.hotT = 0
+        state.mirrorT = 0
+        state.shadeBoost = 1
+        state.shadeBoostT = 0
+        state.sparrowCd = 4.2 + rng() * 3.8
+        state.rainRollCd = 10 + rng() * 8
+        state.rainT = 0
+        state.msgT = 0
+        state.stats = { picked: 0, used: 0, sparrow: 0, butterfly: 0, rain: 0 }
+        clearMsg()
+
+        const m = Math.min(wv.w, wv.h)
+        ice.rMax = clamp(m * 0.055, 22, 44)
+        ice.r = ice.rMax
+        ice.lastR = ice.r
+        ice.x = wv.w * 0.5
+        ice.y = wv.h * 0.62
+        const sp = clamp(m * 0.06, 70, 120) / 60
+        const a = rng() * Math.PI * 2
+        ice.vx = Math.cos(a) * sp
+        ice.vy = Math.sin(a) * sp
+        ice.perfect = 0
+
+        shade.baseR = clamp(m * 0.22, 110, 220)
+        shade.r = shade.baseR
+        shade.x = ice.x
+        shade.y = ice.y
+        shade.tx = shade.x
+        shade.ty = shade.y
+        shade.follow = 0.14
+
+        items = []
+        critters = []
+        rain = []
+        bag = [null, null]
+        for (let i = 0; i < 6; i++) spawnItem()
+        drawBag()
+      }
+
+      const drawBag = () => {
+        slot1.textContent = bag[0] ? icons[bag[0]] : "·"
+        slot2.textContent = bag[1] ? icons[bag[1]] : "·"
+      }
+
+      const addToBag = (type) => {
+        const i = bag[0] ? (bag[1] ? -1 : 1) : 0
+        if (i < 0) return false
+        bag[i] = type
+        drawBag()
+        return true
+      }
+
+      const useFromBag = (idx) => {
+        const type = bag[idx]
+        if (!type) return
+        bag[idx] = null
+        drawBag()
+        state.stats.used++
+        applyItem(type)
+      }
+
+      const applyItem = (type) => {
+        const k = clamp(state.t / 120, 0, 1)
+        if (type === "water") {
+          const gain = lerp(0.22, 0.14, k) * ice.rMax
+          ice.r = clamp(ice.r + gain, 0, ice.rMax * 1.06)
+          setMsg("矿泉水：凉意回流", 1.6)
+          splash(ice.x, ice.y, 10, 1)
+          return
+        }
+        if (type === "cloud") {
+          state.sunT = 10 + rng() * 4
+          state.sunMult = 0.55
+          setMsg("小乌云：日光被揉皱了", 1.8)
+          return
+        }
+        if (type === "umbrella") {
+          state.umbrellaT = 12 + rng() * 4
+          setMsg("遮阳伞：临时自带阴影", 1.8)
+          return
+        }
+        if (type === "mirror") {
+          const rr = shade.r * state.shadeBoost
+          const rr2 = rr * rr
+          const before = critters.length
+          critters = critters.filter(s => s.kind !== "sparrow" || dist2(s.x, s.y, shade.x, shade.y) > rr2)
+          const gone = before - critters.length
+          if (gone > 0) {
+            state.sparrowCd += 2.6 + rng() * 2.8
+            setMsg("反光镜片：闪光一晃，麻雀飞走了", 1.8)
+            splash(shade.x, shade.y, 10, 1)
+          } else {
+            setMsg("反光镜片：阴影里没有麻雀", 1.3)
+          }
+          return
+        }
+        if (type === "hotpill") {
+          state.hotT = 8 + rng() * 4
+          const n = 0.22 + rng() * 0.18
+          ice.vx += (rng() * 2 - 1) * n * 70
+          ice.vy += (rng() * 2 - 1) * n * 70
+          setMsg("热风丸：一阵烫风掠过", 1.8)
+          return
+        }
+      }
+
+      const splash = (x, y, n, kind = 0) => {
+        for (let i = 0; i < n; i++) {
+          const a = rng() * Math.PI * 2
+          const sp = (0.9 + rng() * 1.6) * (kind ? 55 : 42)
+          rain.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, life: 0.55 + rng() * 0.6, kind: 1 })
+        }
+      }
+
+      const beginRain = () => {
+        state.rainT = 6.2
+        state.stats.rain++
+        setMsg("天降雨水：回春！", 2.2)
+      }
+
+      const inShade = () => {
+        const rr = shade.r * state.shadeBoost
+        if (dist2(ice.x, ice.y, shade.x, shade.y) <= rr * rr) return true
+        if (state.umbrellaT > 0) return dist2(ice.x, ice.y, ice.x, ice.y) <= 1
+        return false
+      }
+
+      const update = (now) => {
+        requestAnimationFrame(update)
+        if (!state.last) state.last = now
+        state.dt = Math.min(0.033, (now - state.last) / 1000)
+        state.last = now
+
+        if (state.mode !== "play") {
+          drawScene(0.016)
+          return
+        }
+
+        const dt = state.dt
+        state.t += dt
+        state.difficulty = clamp(state.t / 65, 0, 3)
+
+        if (state.msgT > 0) {
+          state.msgT -= dt
+          if (state.msgT <= 0) clearMsg()
+        }
+
+        const m = Math.min(wv.w, wv.h)
+        const shrink = clamp(1 - 0.32 * (state.t / 140), 0.52, 1)
+        shade.r = shade.baseR * shrink
+        const f0 = 0.16
+        const f1 = 0.035
+        shade.follow = lerp(f0, f1, clamp(state.t / 160, 0, 1))
+
+        if (input.down && input.has) {
+          shade.tx = input.mx
+          shade.ty = input.my
+        } else {
+          const pull = 0.012
+          shade.tx = lerp(shade.tx, ice.x, pull)
+          shade.ty = lerp(shade.ty, ice.y, pull)
+        }
+        shade.x += (shade.tx - shade.x) * shade.follow
+        shade.y += (shade.ty - shade.y) * shade.follow
+
+        const baseSp = clamp(m * 0.06, 70, 120) / 60
+        const wander = 0.55 + 0.35 * Math.sin(state.t * 0.6 + randSeed % 9)
+        const spMult = 1 + 0.08 * state.difficulty + (state.hotT > 0 ? 0.25 : 0)
+        const sp = baseSp * spMult
+        ice.vx += (rng() * 2 - 1) * 0.16 * wander * dt
+        ice.vy += (rng() * 2 - 1) * 0.16 * wander * dt
+        const v = Math.hypot(ice.vx, ice.vy) || 1
+        ice.vx = (ice.vx / v) * lerp(v, sp, 0.06)
+        ice.vy = (ice.vy / v) * lerp(v, sp, 0.06)
+        ice.x += ice.vx * 60 * dt
+        ice.y += ice.vy * 60 * dt
+
+        const pad = 38
+        if (ice.x < pad) { ice.x = pad; ice.vx = Math.abs(ice.vx) }
+        if (ice.x > wv.w - pad) { ice.x = wv.w - pad; ice.vx = -Math.abs(ice.vx) }
+        if (ice.y < pad) { ice.y = pad; ice.vy = Math.abs(ice.vy) }
+        if (ice.y > wv.h - pad) { ice.y = wv.h - pad; ice.vy = -Math.abs(ice.vy) }
+
+        if (state.sunT > 0) state.sunT -= dt
+        if (state.sunT <= 0 && state.mirrorT <= 0) state.sunMult = 1
+        if (state.umbrellaT > 0) state.umbrellaT -= dt
+        if (state.hotT > 0) state.hotT -= dt
+        if (state.mirrorT > 0) state.mirrorT -= dt
+        if (state.mirrorT <= 0 && state.sunT <= 0) state.sunMult = 1
+
+        if (state.shadeBoostT > 0) state.shadeBoostT -= dt
+        if (state.shadeBoostT <= 0) state.shadeBoost = 1
+
+        const shaded = inShade()
+        const meltBase = 0.55 + 0.42 * state.difficulty
+        const meltRate = (0.16 * meltBase) * state.sunMult * (state.hotT > 0 ? 1.35 : 1)
+        const recRate = 0.092 * (1 + 0.06 * Math.sin(state.t * 0.9))
+
+        if (!shaded) ice.r -= meltRate * dt * (ice.rMax / 14)
+        else ice.r += recRate * dt * (ice.rMax / 14)
+        ice.r = clamp(ice.r, 0, ice.rMax * 1.06)
+
+        const decreased = ice.r < ice.lastR - 0.001
+        if (decreased) ice.perfect = 0
+        else ice.perfect += dt
+        ice.lastR = ice.r
+
+        if (ice.perfect >= 30 && state.rainT <= 0) {
+          ice.perfect = 0
+          beginRain()
+        }
+
+        if (state.rainT <= 0) {
+          state.rainRollCd -= dt
+          if (state.rainRollCd <= 0) {
+            const k = clamp(state.t / 180, 0, 1)
+            let p = lerp(0.04, 0.12, k)
+            if (shaded) p *= 1.25
+            if (state.sunT > 0) p *= 1.4
+            if (state.mirrorT > 0) p *= 0.65
+            if (rng() < p) beginRain()
+            const minCd = lerp(12, 5.5, k)
+            const maxCd = lerp(22, 10.5, k)
+            state.rainRollCd = minCd + rng() * (maxCd - minCd)
+          }
+        }
+
+        if (state.rainT > 0) {
+          state.rainT -= dt
+          const gain = 0.62 * dt * (ice.rMax / 14)
+          ice.r = clamp(ice.r + gain, 0, ice.rMax * 1.06)
+          for (let i = 0; i < 6; i++) {
+            const x = ice.x + (rng() * 2 - 1) * 140
+            const y = ice.y - 220 - rng() * 140
+            rain.push({ x, y, vx: (rng() * 2 - 1) * 16, vy: 340 + rng() * 180, t: 0, life: 1.2 + rng() * 0.9, kind: 0 })
+          }
+        }
+
+        state.sparrowCd -= dt
+        if (state.sparrowCd <= 0 && critters.length === 0) {
+          const k0 = clamp(state.t / 140, 0, 1)
+          const sparrowP = lerp(0.32, 0.72, k0)
+          const kind = rng() < sparrowP ? "sparrow" : "butterfly"
+          spawnCritter(kind)
+          const k = clamp(state.t / 140, 0, 1)
+          const minCd = lerp(7.8, 3.2, k)
+          const maxCd = lerp(14.5, 7.2, k)
+          state.sparrowCd = minCd + rng() * (maxCd - minCd)
+        }
+
+        for (const s of critters) {
+          s.t += dt
+          const tx = ice.x + (s.kind === "butterfly" ? Math.cos(s.t * 2.6) * 90 : 0)
+          const ty = ice.y + (s.kind === "butterfly" ? Math.sin(s.t * 2.6) * 60 - 30 : 0)
+          const dx = tx - s.x, dy = ty - s.y
+          const d = Math.hypot(dx, dy) || 1
+          const sp2 = (s.kind === "butterfly" ? 210 : 360) * (1 + 0.06 * state.difficulty)
+          s.vx = lerp(s.vx, (dx / d) * sp2, 0.12)
+          s.vy = lerp(s.vy, (dy / d) * sp2, 0.12)
+          s.x += s.vx * dt
+          s.y += s.vy * dt
+
+          if (!s.hit && dist2(s.x, s.y, ice.x, ice.y) < (ice.r + 10) * (ice.r + 10)) {
+            s.hit = true
+            if (s.kind === "sparrow") {
+              state.stats.sparrow++
+              const loss = (0.12 + rng() * 0.08) * ice.rMax
+              ice.r = Math.max(0, ice.r - loss)
+              setMsg("麻雀啄伤：一口就少一口", 1.7)
+              splash(ice.x, ice.y, 8, 0)
+            } else {
+              state.stats.butterfly++
+              state.shadeBoostT = 6 + rng() * 3
+              state.shadeBoost = 1.22 + rng() * 0.22
+              setMsg("蝴蝶盘旋：阴影被扯大了", 1.7)
+            }
+          }
+        }
+        critters = critters.filter(s => s.t < s.life)
+
+        for (const it of items) it.wob += dt
+
+        for (const p of rain) {
+          p.t += dt
+          p.x += p.vx * dt
+          p.y += p.vy * dt
+          if (p.kind === 0 && p.y > wv.h + 40) p.t = p.life + 1
+          if (p.kind === 1) { p.vx *= 0.985; p.vy *= 0.985 }
+        }
+        rain = rain.filter(p => p.t < p.life)
+
+        timePill.textContent = "存活：" + fmtTime(state.t)
+
+        if (ice.r <= 0.2) endGame()
+        drawScene(dt)
+      }
+
+      const endGame = () => {
+        state.mode = "over"
+        overEl.classList.add("show")
+        hudEl.style.opacity = "0"
+        const lines = [
+          "你在沙滩上留住了最后一口凉意。",
+          "太阳赢了，但你没认输。",
+          "阴影缩小到最后，依然有人在守。",
+          "这局只差一点点：下一次会更久。"
+        ]
+        overLine.textContent = lines[rndi(0, lines.length - 1)]
+        stTime.textContent = fmtTime(state.t)
+        stPick.textContent = String(state.stats.picked)
+        stUse.textContent = String(state.stats.used)
+        stSparrow.textContent = String(state.stats.sparrow)
+        stButterfly.textContent = String(state.stats.butterfly)
+        stRain.textContent = String(state.stats.rain)
+      }
+
+      const tryPick = () => {
+        if (state.mode !== "play") return
+        const rr = shade.r * state.shadeBoost
+        let best = -1
+        let bd = 1e18
+        for (let i = 0; i < items.length; i++) {
+          const it = items[i]
+          const d = dist2(it.x, it.y, shade.x, shade.y)
+          if (d < rr * rr && d < bd) { bd = d; best = i }
+        }
+        if (best < 0) { setMsg("树荫里没有可拾取的道具", 1.1); return }
+        const it = items[best]
+        if (!addToBag(it.type)) { setMsg("背包满了（仅 2 格）", 1.2); return }
+        state.stats.picked++
+        setMsg("拾取：" + names[it.type], 1.35)
+        splash(it.x, it.y, 8, 1)
+        items.splice(best, 1)
+        setTimeout(() => { if (state.mode === "play") spawnItem() }, 900 + rndi(0, 900))
+      }
+
+      const drawScene = (dt) => {
+        const w = wv.w, h = wv.h
+        ctx.clearRect(0, 0, w, h)
+
+        if (assets.bg.ok) {
+          const iw = assets.bg.w || 1
+          const ih = assets.bg.h || 1
+          const s = Math.max(w / iw, h / ih)
+          const dw = iw * s
+          const dh = ih * s
+          const dx = (w - dw) * 0.5
+          const dy = (h - dh) * 0.5
+          ctx.drawImage(assets.bg.img, dx, dy, dw, dh)
+        } else {
+          const g = ctx.createLinearGradient(0, 0, 0, h)
+          g.addColorStop(0, "#fff1c6")
+          g.addColorStop(0.45, "#ffd88a")
+          g.addColorStop(1, "#f6b65f")
+          ctx.fillStyle = g
+          ctx.fillRect(0, 0, w, h)
+
+          ctx.globalAlpha = 0.55
+          ctx.fillStyle = "rgba(58,163,181,.18)"
+          ctx.beginPath()
+          ctx.ellipse(w * 0.5, h * 0.18, w * 0.65, h * 0.22, 0, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.globalAlpha = 1
+        }
+
+        for (let i = 0; i < 140; i++) {
+          const x = (i * 97.3 + randSeed) % w
+          const y = ((i * 61.7 + (randSeed >>> 2)) % h)
+          const a = 0.05 + ((i * 13) % 17) / 500
+          ctx.fillStyle = "rgba(29,26,18," + a.toFixed(3) + ")"
+          ctx.fillRect(x, y, 1, 1)
+        }
+
+        const heat = (!inShade() ? 1 : 0) * (0.35 + 0.25 * clamp(state.t / 90, 0, 1)) * state.sunMult
+        if (heat > 0.02) {
+          ctx.globalAlpha = Math.min(0.28, heat * 0.12)
+          ctx.fillStyle = "rgba(255,255,255,.22)"
+          for (let i = 0; i < 8; i++) {
+            const y = h * 0.22 + i * 62 + Math.sin(state.t * 0.9 + i) * 8
+            ctx.beginPath()
+            ctx.ellipse(w * 0.5, y, w * 0.55, 14, 0, 0, Math.PI * 2)
+            ctx.fill()
+          }
+          ctx.globalAlpha = 1
+        }
+
+        for (const it of items) {
+          const bob = Math.sin(it.wob * 2.2) * 2
+          ctx.save()
+          ctx.translate(it.x, it.y + bob)
+          ctx.globalAlpha = 0.95
+          ctx.fillStyle = "rgba(29,26,18,.14)"
+          ctx.beginPath()
+          ctx.ellipse(0, 9, it.r * 1.2, it.r * 0.55, 0, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.globalAlpha = 1
+          ctx.fillStyle = "rgba(255,255,255,.55)"
+          ctx.beginPath()
+          ctx.arc(0, 0, it.r + 6, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.fillStyle = "rgba(29,26,18,.12)"
+          ctx.beginPath()
+          ctx.arc(0, 0, it.r + 6, 0, Math.PI * 2)
+          ctx.strokeStyle = "rgba(29,26,18,.12)"
+          ctx.lineWidth = 1
+          ctx.stroke()
+          ctx.fillStyle = "rgba(255,255,255,.18)"
+          ctx.beginPath()
+          ctx.arc(-3, -4, it.r + 2, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.fillStyle = "#1d1a12"
+          ctx.font = "18px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+          ctx.textAlign = "center"
+          ctx.textBaseline = "middle"
+          ctx.fillText(icons[it.type], 0, 1)
+          ctx.restore()
+        }
+
+        const shadeR = shade.r * state.shadeBoost
+        ctx.save()
+        ctx.globalCompositeOperation = "multiply"
+        const sg = ctx.createRadialGradient(shade.x, shade.y, shadeR * 0.2, shade.x, shade.y, shadeR)
+        sg.addColorStop(0, "rgba(80,105,65,.52)")
+        sg.addColorStop(0.65, "rgba(80,105,65,.28)")
+        sg.addColorStop(1, "rgba(80,105,65,0)")
+        ctx.fillStyle = sg
+        ctx.beginPath()
+        ctx.arc(shade.x, shade.y, shadeR, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.restore()
+
+        const base = ice.r
+        if (assets.ice.ok) {
+          ctx.save()
+          ctx.globalAlpha = 0.35
+          ctx.fillStyle = "rgba(29,26,18,.22)"
+          ctx.beginPath()
+          ctx.ellipse(ice.x, ice.y + base * 1.05, base * 1.25, base * 0.48, 0, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.globalAlpha = 1
+          const iw = assets.ice.w || 1
+          const ih = assets.ice.h || 1
+          const targetH = base * 2.55
+          const s = targetH / ih
+          const bottom = ice.y + base * 1.25
+          const dw = iw * s
+          const dh = ih * s
+          const dx = ice.x - dw * 0.5
+          const dy = bottom - dh
+          ctx.drawImage(assets.ice.img, dx, dy, dw, dh)
+          ctx.restore()
+        } else {
+          const scoopY = ice.y + 3
+          ctx.save()
+          ctx.translate(ice.x, ice.y)
+          ctx.globalAlpha = 0.35
+          ctx.fillStyle = "rgba(29,26,18,.22)"
+          ctx.beginPath()
+          ctx.ellipse(0, base * 1.05, base * 1.25, base * 0.48, 0, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.globalAlpha = 1
+
+          const meltK = clamp(1 - base / ice.rMax, 0, 1)
+          const creamA = [255, 255, 255]
+          const creamB = [255, 232, 210]
+          const creamC = [255, 214, 173]
+          const mix = (a, b, t) => [Math.round(lerp(a[0], b[0], t)), Math.round(lerp(a[1], b[1], t)), Math.round(lerp(a[2], b[2], t))]
+          const cTop = mix(creamA, creamB, meltK * 0.55)
+          const cMid = mix(creamB, creamC, meltK * 0.55)
+          const grad = ctx.createLinearGradient(0, -base, 0, base)
+          grad.addColorStop(0, "rgb(" + cTop.join(",") + ")")
+          grad.addColorStop(0.6, "rgb(" + cMid.join(",") + ")")
+          grad.addColorStop(1, "rgb(255,206,156)")
+          ctx.fillStyle = grad
+          ctx.beginPath()
+          ctx.arc(0, -base * 0.35, base * 0.92, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.fillStyle = "rgba(255,255,255,.18)"
+          ctx.beginPath()
+          ctx.arc(-base * 0.28, -base * 0.6, base * 0.28, 0, Math.PI * 2)
+          ctx.fill()
+
+          const coneH = base * 1.25
+          const coneW = base * 0.9
+          ctx.fillStyle = "rgba(225, 168, 92, .95)"
+          ctx.beginPath()
+          ctx.moveTo(-coneW, base * 0.1)
+          ctx.lineTo(0, coneH)
+          ctx.lineTo(coneW, base * 0.1)
+          ctx.closePath()
+          ctx.fill()
+          ctx.strokeStyle = "rgba(29,26,18,.14)"
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          for (let i = -3; i <= 3; i++) {
+            const y = base * 0.2 + (i + 3) * (coneH * 0.12)
+            ctx.moveTo(-coneW * 0.78, y)
+            ctx.lineTo(coneW * 0.78, y + coneH * 0.03)
+          }
+          ctx.stroke()
+          ctx.restore()
+        }
+
+        if (state.umbrellaT > 0) {
+          ctx.save()
+          ctx.translate(ice.x, ice.y - base * 1.25)
+          ctx.globalAlpha = 0.95
+          ctx.strokeStyle = "rgba(29,26,18,.22)"
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.arc(0, 0, base * 0.95, Math.PI, Math.PI * 2)
+          ctx.stroke()
+          ctx.fillStyle = "rgba(255,106,58,.8)"
+          ctx.beginPath()
+          ctx.arc(0, 0, base * 0.95, Math.PI, Math.PI * 2)
+          ctx.lineTo(0, 0)
+          ctx.closePath()
+          ctx.fill()
+          ctx.restore()
+        }
+
+        for (const s of critters) {
+          const img = s.kind === "butterfly" ? assets.butterfly : assets.sparrow
+          if (img.ok) {
+            ctx.save()
+            ctx.translate(s.x, s.y)
+            const a = Math.atan2(ice.y - s.y, ice.x - s.x)
+            ctx.rotate(a)
+            const iw = img.w || 1
+            const ih = img.h || 1
+            const target = s.kind === "butterfly" ? 34 : 36
+            const flap = s.kind === "butterfly" ? (1 + 0.06 * Math.sin(state.t * 12 + s.t * 9)) : 1
+            const sc = (target / Math.max(iw, ih)) * flap
+            const dw = iw * sc
+            const dh = ih * sc
+            ctx.globalAlpha = 0.95
+            ctx.drawImage(img.img, -dw * 0.5, -dh * 0.5, dw, dh)
+            ctx.restore()
+          } else {
+            ctx.save()
+            ctx.translate(s.x, s.y)
+            const a = Math.atan2(ice.y - s.y, ice.x - s.x)
+            ctx.rotate(a)
+            if (s.kind === "butterfly") {
+              ctx.globalAlpha = 0.9
+              ctx.fillStyle = "rgba(255,106,58,.75)"
+              ctx.beginPath()
+              ctx.ellipse(-6, 0, 10, 7, 0.2, 0, Math.PI * 2)
+              ctx.fill()
+              ctx.fillStyle = "rgba(58,163,181,.75)"
+              ctx.beginPath()
+              ctx.ellipse(6, 0, 10, 7, -0.2, 0, Math.PI * 2)
+              ctx.fill()
+              ctx.globalAlpha = 0.85
+              ctx.fillStyle = "rgba(29,26,18,.55)"
+              ctx.beginPath()
+              ctx.ellipse(0, 0, 2.6, 7.5, 0, 0, Math.PI * 2)
+              ctx.fill()
+            } else {
+              ctx.globalAlpha = 0.92
+              ctx.fillStyle = "rgba(29,26,18,.85)"
+              ctx.beginPath()
+              ctx.ellipse(0, 0, 12, 7, 0, 0, Math.PI * 2)
+              ctx.fill()
+              ctx.fillStyle = "rgba(29,26,18,.65)"
+              ctx.beginPath()
+              ctx.ellipse(-8, -2, 9, 5, 0.4, 0, Math.PI * 2)
+              ctx.fill()
+              ctx.fillStyle = "rgba(255,255,255,.85)"
+              ctx.beginPath()
+              ctx.arc(4, -2, 2, 0, Math.PI * 2)
+              ctx.fill()
+              ctx.fillStyle = "rgba(255,106,58,.9)"
+              ctx.beginPath()
+              ctx.moveTo(10, 0)
+              ctx.lineTo(16, 2)
+              ctx.lineTo(10, 4)
+              ctx.closePath()
+              ctx.fill()
+            }
+            ctx.restore()
+          }
+        }
+
+        if (state.rainT > 0) {
+          ctx.globalAlpha = 0.28
+          ctx.fillStyle = "rgba(58,163,181,.55)"
+          ctx.beginPath()
+          ctx.ellipse(ice.x, ice.y - 220, 170, 46, 0, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.globalAlpha = 1
+        }
+
+        for (const p of rain) {
+          if (p.kind === 0) {
+            ctx.strokeStyle = "rgba(58,163,181,.55)"
+            ctx.lineWidth = 2
+            ctx.beginPath()
+            ctx.moveTo(p.x, p.y)
+            ctx.lineTo(p.x - p.vx * 0.02, p.y - p.vy * 0.02)
+            ctx.stroke()
+          } else {
+            const a = 1 - p.t / p.life
+            ctx.fillStyle = "rgba(58,163,181," + (0.26 * a).toFixed(3) + ")"
+            ctx.beginPath()
+            ctx.arc(p.x, p.y, 2 + (1 - a) * 3, 0, Math.PI * 2)
+            ctx.fill()
+          }
+        }
+
+        if (state.mode === "play") {
+          ctx.save()
+          ctx.globalAlpha = 0.9
+          ctx.fillStyle = "rgba(29,26,18,.08)"
+          ctx.beginPath()
+          rrPath(ctx, 14, 14, 220, 44, 14)
+          ctx.fill()
+          ctx.restore()
+        }
+      }
+
+      const startPlay = () => {
+        startEl.classList.remove("show")
+        overEl.classList.remove("show")
+        hudEl.style.opacity = "1"
+        state.mode = "play"
+        resetGame()
+      }
+
+      btnStart.addEventListener("click", startPlay)
+      btnRetry.addEventListener("click", startPlay)
+
+      const setPointer = (e) => {
+        const r = cv.getBoundingClientRect()
+        input.mx = (e.clientX - r.left)
+        input.my = (e.clientY - r.top)
+        input.has = true
+      }
+
+      window.addEventListener("resize", () => { resize(); if (state.mode === "play") resetGame() })
+      window.addEventListener("mousemove", (e) => setPointer(e))
+      window.addEventListener("mousedown", (e) => { setPointer(e); input.down = true })
+      window.addEventListener("mouseup", () => { input.down = false })
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "Enter" && state.mode === "start") startPlay()
+        if (e.code === "KeyR" && state.mode === "over") startPlay()
+        if (state.mode !== "play") return
+        if (e.code === "Space") { e.preventDefault(); tryPick() }
+        if (e.code === "Digit1") useFromBag(0)
+        if (e.code === "Digit2") useFromBag(1)
+      })
+
+      const main = () => {
+        resize()
+        resetGame()
+        state.mode = "start"
+        requestAnimationFrame(update)
+      }
+      main()
+    </script>
+  </body>
+</html>

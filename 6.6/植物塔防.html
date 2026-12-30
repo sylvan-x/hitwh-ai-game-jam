@@ -1,0 +1,1292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>植物塔防大冒险 - 像素版</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #1a1a2e;
+            display: flex; justify-content: center; align-items: center;
+            height: 100vh; overflow: hidden;
+            font-family: monospace;
+        }
+        #gameCanvas {
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            border: 4px solid #5a3e2b; border-radius: 4px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+            display: block; cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas" width="960" height="540"></canvas>
+    <script>
+    (function() {
+        'use strict';
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const W = canvas.width, H = canvas.height;
+
+        // ============ 像素绘制工具 ============
+        const PX = 3; // 像素缩放倍数
+        function pxRect(x, y, w, h, color) {
+            ctx.fillStyle = color;
+            ctx.fillRect(Math.floor(x), Math.floor(y), w, h);
+        }
+        function pxOutline(x, y, w, h, color, thickness) {
+            thickness = thickness || 2;
+            ctx.fillStyle = color;
+            ctx.fillRect(Math.floor(x), Math.floor(y), w, thickness); // top
+            ctx.fillRect(Math.floor(x), Math.floor(y + h - thickness), w, thickness); // bottom
+            ctx.fillRect(Math.floor(x), Math.floor(y), thickness, h); // left
+            ctx.fillRect(Math.floor(x + w - thickness), Math.floor(y), thickness, h); // right
+        }
+
+        // ============ 游戏状态 ============
+        let gameState = 'menu'; // menu, levelSelect, instructions, playing, win, paused
+        let currentLevel = 1;
+        let maxUnlockedLevel = 1;
+        let sunAmount = 0;
+        let frameCount = 0;
+        let menuHoverIndex = -1;
+        let levelSelectHover = -1;
+        let showTutorial = true;
+        let transitionAlpha = 0;
+        let transitionTarget = null;
+
+        // ============ 游戏对象 ============
+        let player, bullets, plants, goal, platforms;
+        let particles = [], sunPickups = [], plantSpots = [], enemies = [];
+        const keys = { left: false, right: false, jump: false, plant: false, shift: false };
+
+        // ============ 植物选择栏 ============
+        let selectedPlantIndex = 0; // 当前选中的植物索引 (0-3)
+        const plantDefs = [
+            { type: 'peashooter',  name: '豌豆射手', cost: 100, key: '1', icon: '🫛', color: '#8CD600' },
+            { type: 'sunflower',   name: '向日葵',   cost: 50,  key: '2', icon: '🌻', color: '#FFD700' },
+            { type: 'fumeshroom',  name: '大喷菇',   cost: 75,  key: '3', icon: '🍄', color: '#9B6DC6' },
+            { type: 'cherrybomb',  name: '樱桃炸弹', cost: 150, key: '4', icon: '🍒', color: '#E74C3C' }
+        ];
+
+        // ============ 常量 ============
+        const GRAVITY = 0.18;
+        const JUMP_FORCE = -6.5;
+        const BASE_SPEED = 1.5;
+        const FAST_SPEED = 3.0;
+        const BULLET_SPEED = BASE_SPEED * 0.9;
+
+        // 弹跳力度（与台阶高度挂钩）
+        // 物理公式：最大高度 = v² / (2 * GRAVITY)
+        // 子弹弹跳高度 = 普通跳跃高度（JUMP_FORCE）
+        // 蘑菇弹跳高度 ≈ 二级台阶（等同二段跳）
+        // 炸弹弹飞 = 蘑菇 × 1.1，高于蘑菇
+        const STEP_HEIGHT = 70;
+        const BOUNCE_FORCE = JUMP_FORCE;                                     // = -6.5  与跳跃高度相同
+        const MUSHROOM_BOUNCE_FORCE = -Math.sqrt(2 * GRAVITY * STEP_HEIGHT * 2); // ≈ -7.10  二级台阶（等同二段跳）
+        const BOMB_BLAST_FORCE = MUSHROOM_BOUNCE_FORCE * 1.1;                  // ≈ -7.81  蘑菇的1.1倍
+        const BOMB_BLAST_RANGE = 120;         // 爆炸影响范围
+        const COYOTE_TIME = 6;
+        const SHOOT_INTERVAL = 120;
+        const SUN_INTERVAL = 180;
+
+        // ============ 鼠标状态 ============
+        let mouseX = 0, mouseY = 0;
+        let mouseClicked = false;
+
+        // ============ 像素字体绘制 ============
+        function drawPixelText(text, x, y, size, color, outline, align) {
+            ctx.font = `bold ${size}px monospace`;
+            ctx.textAlign = align || 'center';
+            ctx.textBaseline = 'middle';
+            if (outline) {
+                ctx.fillStyle = outline;
+                for (let dx = -2; dx <= 2; dx++) {
+                    for (let dy = -2; dy <= 2; dy++) {
+                        if (dx !== 0 || dy !== 0) ctx.fillText(text, x + dx, y + dy);
+                    }
+                }
+            }
+            ctx.fillStyle = color;
+            ctx.fillText(text, x, y);
+        }
+
+        // ============ 像素按钮 ============
+        class PixelButton {
+            constructor(x, y, w, h, text, onClick) {
+                this.x = x; this.y = y; this.w = w; this.h = h;
+                this.text = text; this.onClick = onClick;
+                this.hover = false; this.pressAnim = 0;
+            }
+            update() {
+                this.hover = mouseX >= this.x && mouseX <= this.x + this.w &&
+                              mouseY >= this.y && mouseY <= this.y + this.h;
+                if (this.pressAnim > 0) this.pressAnim--;
+            }
+            click() {
+                if (this.hover) { this.pressAnim = 8; this.onClick(); return true; }
+                return false;
+            }
+            draw() {
+                const off = this.pressAnim > 4 ? 2 : 0;
+                // 阴影
+                pxRect(this.x + 3, this.y + 3, this.w, this.h, '#3a2510');
+                // 主体
+                pxRect(this.x + off, this.y + off, this.w, this.h, this.hover ? '#ffe8a0' : '#fff5d6');
+                // 边框
+                pxOutline(this.x + off, this.y + off, this.w, this.h, '#8B5A2B', 3);
+                // 高光
+                pxRect(this.x + off + 3, this.y + off + 3, this.w - 6, 4, 'rgba(255,255,255,0.4)');
+                // 文字
+                drawPixelText(this.text, this.x + this.w / 2 + off, this.y + this.h / 2 + off,
+                    20, '#4a2a10', '#2a1a08', 'center');
+            }
+        }
+
+        // ============ 菜单系统 ============
+        let menuButtons = [];
+        let levelButtons = [];
+        let instructionsBackBtn = null;
+
+        function initMenuButtons() {
+            const cx = W / 2, bw = 220, bh = 48, gap = 16;
+            const startY = 240;
+            menuButtons = [
+                new PixelButton(cx - bw/2, startY, bw, bh, '开始游戏', () => { startTransition('playing'); }),
+                new PixelButton(cx - bw/2, startY + bh + gap, bw, bh, '关卡选择', () => { startTransition('levelSelect'); }),
+                new PixelButton(cx - bw/2, startY + (bh + gap) * 2, bw, bh, '游戏说明', () => { startTransition('instructions'); }),
+                new PixelButton(cx - bw/2, startY + (bh + gap) * 3, bw, bh, '退出游戏', () => { /* 可扩展 */ })
+            ];
+        }
+
+        function initLevelSelectButtons() {
+            levelButtons = [];
+            const cols = 4, bw = 100, bh = 80, gap = 20;
+            const totalW = cols * bw + (cols - 1) * gap;
+            const startX = (W - totalW) / 2;
+            const startY = 200;
+            for (let i = 1; i <= 8; i++) {
+                const col = (i - 1) % cols;
+                const row = Math.floor((i - 1) / cols);
+                const x = startX + col * (bw + gap);
+                const y = startY + row * (bh + gap);
+                const locked = i > maxUnlockedLevel;
+                levelButtons.push(new PixelButton(x, y, bw, bh,
+                    locked ? '???' : `第${i}关`,
+                    () => { if (i <= maxUnlockedLevel) { currentLevel = i; startTransition('playing'); } }
+                ));
+            }
+            instructionsBackBtn = new PixelButton(W/2 - 80, H - 80, 160, 44, '返回菜单', () => { startTransition('menu'); });
+        }
+
+        function startTransition(target) {
+            transitionTarget = target;
+            transitionAlpha = 0;
+        }
+
+        // ============ 像素角色绘制 ============
+        function drawPixelPlayer(x, y, w, h, facingRight, onGround, vy) {
+            const p = PX;
+            // 帽子（草帽）
+            pxRect(x + 2*p, y, (w - 4)*p, 2*p, '#F5DEB3');
+            pxRect(x, y + 2*p, w*p, 2*p, '#DEB887');
+            pxRect(x - 2*p, y + 2*p, (w + 4)*p, p, '#C4A06A');
+            // 脸
+            pxRect(x + 3*p, y + 3*p, (w - 6)*p, 5*p, '#FFDAB9');
+            // 眼睛
+            pxRect(x + 4*p, y + 4*p, 2*p, 2*p, '#333');
+            pxRect(x + (w - 6)*p, y + 4*p, 2*p, 2*p, '#333');
+            pxRect(x + 4*p + p, y + 4*p, p, p, '#FFF');
+            pxRect(x + (w - 6)*p + p, y + 4*p, p, p, '#FFF');
+            // 嘴
+            pxRect(x + 6*p, y + 6*p, 2*p, p, '#E88B6E');
+            // 身体（背心）
+            pxRect(x + 3*p, y + 8*p, (w - 6)*p, 8*p, '#4ECDC4');
+            pxRect(x + 5*p, y + 8*p, (w - 10)*p, 8*p, '#45B7AA');
+            // 背心条纹
+            pxRect(x + (w/2 - 1)*p, y + 8*p, 2*p, 8*p, '#3DA89C');
+            // 裤子
+            pxRect(x + 3*p, y + 16*p, (w - 6)*p, 4*p, '#5B7DB1');
+            // 腿
+            const legOff = onGround ? 0 : (vy < 0 ? -p : p);
+            pxRect(x + 3*p, y + 20*p + legOff, 3*p, 4*p, '#5B7DB1');
+            pxRect(x + (w - 6)*p, y + 20*p + legOff, 3*p, 4*p, '#5B7DB1');
+            // 鞋子
+            pxRect(x + 2*p, y + 24*p + legOff, 4*p, 2*p, '#8B4513');
+            pxRect(x + (w - 6)*p, y + 24*p + legOff, 4*p, 2*p, '#8B4513');
+        }
+
+        // ============ 像素植物绘制 ============
+        function drawPixelPeashooter(x, y) {
+            const p = PX;
+            // 茎
+            pxRect(x + 3*p, y + 5*p, 3*p, 8*p, '#228B22');
+            pxRect(x + 2*p, y + 6*p, p, 6*p, '#1a7a1a');
+            // 叶子
+            pxRect(x, y + 10*p, 3*p, 2*p, '#32CD32');
+            pxRect(x + 6*p, y + 10*p, 3*p, 2*p, '#32CD32');
+            pxRect(x - p, y + 9*p, 2*p, p, '#28a428');
+            pxRect(x + 7*p, y + 9*p, 2*p, p, '#28a428');
+            // 头部（大圆）
+            pxRect(x + p, y, 7*p, 6*p, '#8CD600');
+            pxRect(x + 2*p, y - p, 5*p, p, '#8CD600');
+            // 高光
+            pxRect(x + 2*p, y + p, 2*p, 2*p, '#B4E840');
+            // 嘴巴（炮管）
+            pxRect(x + 7*p, y + 2*p, 3*p, 3*p, '#6aaf00');
+            pxRect(x + 8*p, y + 3*p, 3*p, p, '#333');
+            // 眼睛
+            pxRect(x + 3*p, y + 2*p, 2*p, 2*p, '#FFF');
+            pxRect(x + 5*p, y + 2*p, 2*p, 2*p, '#FFF');
+            pxRect(x + 4*p, y + 2*p, p, 2*p, '#333');
+            pxRect(x + 6*p, y + 2*p, p, 2*p, '#333');
+            // 轮廓
+            pxOutline(x + p, y - p, 7*p, 7*p, '#2D5A1A', p);
+        }
+
+        function drawPixelSunflower(x, y) {
+            const p = PX;
+            // 茎
+            pxRect(x + 3*p, y + 6*p, 3*p, 7*p, '#228B22');
+            // 叶子
+            pxRect(x, y + 10*p, 3*p, 2*p, '#32CD32');
+            pxRect(x + 6*p, y + 10*p, 3*p, 2*p, '#32CD32');
+            // 花瓣（外圈）
+            const petalColor = '#FFD700';
+            const petalDark = '#FFA500';
+            // 顶部花瓣
+            pxRect(x + 2*p, y - 2*p, 2*p, 2*p, petalColor);
+            pxRect(x + 5*p, y - 2*p, 2*p, 2*p, petalColor);
+            // 左右花瓣
+            pxRect(x, y + p, 2*p, 2*p, petalColor);
+            pxRect(x + 7*p, y + p, 2*p, 2*p, petalColor);
+            // 底部花瓣
+            pxRect(x + p, y + 3*p, 2*p, 2*p, petalDark);
+            pxRect(x + 6*p, y + 3*p, 2*p, 2*p, petalDark);
+            // 花心
+            pxRect(x + 2*p, y, 5*p, 4*p, '#8B4513');
+            pxRect(x + 3*p, y + p, 3*p, 2*p, '#A0522D');
+            // 眼睛
+            pxRect(x + 3*p, y + p, p, p, '#333');
+            pxRect(x + 5*p, y + p, p, p, '#333');
+            // 嘴
+            pxRect(x + 3*p, y + 2*p, 3*p, p, '#E88B6E');
+        }
+
+        function drawPixelFumeshroom(x, y) {
+            const p = PX;
+            // 茎
+            pxRect(x + 3*p, y + 6*p, 3*p, 6*p, '#D4B5E8');
+            pxRect(x + 2*p, y + 7*p, p, 4*p, '#C49A9A');
+            pxRect(x + 6*p, y + 7*p, p, 4*p, '#C49A9A');
+            // 蘑菇帽
+            pxRect(x, y, 9*p, 6*p, '#9B6DC6');
+            pxRect(x + p, y - p, 7*p, p, '#9B6DC6');
+            pxRect(x + 2*p, y - 2*p, 5*p, p, '#9B6DC6');
+            // 帽子斑点
+            pxRect(x + 2*p, y + p, 2*p, 2*p, '#D4B5E8');
+            pxRect(x + 5*p, y + 2*p, 2*p, p, '#D4B5E8');
+            // 高光
+            pxRect(x + p, y, 2*p, p, '#B98ED4');
+            // 脸
+            pxRect(x + 3*p, y + 6*p, 3*p, 2*p, '#F5D5C5');
+            // 眼睛
+            pxRect(x + 3*p, y + 6*p, p, p, '#FFF');
+            pxRect(x + 5*p, y + 6*p, p, p, '#FFF');
+            pxRect(x + 3*p + p/2, y + 6*p, p/2, p, '#9B6DC6');
+            pxRect(x + 5*p + p/2, y + 6*p, p/2, p, '#9B6DC6');
+            // 轮廓
+            pxOutline(x, y - 2*p, 9*p, 8*p, '#2D1B3D', p);
+        }
+
+        function drawPixelCherryBomb(x, y) {
+            const p = PX;
+            // 左樱桃
+            pxRect(x, y + 3*p, 5*p, 5*p, '#E74C3C');
+            pxRect(x + p, y + 2*p, 3*p, p, '#E74C3C');
+            pxRect(x + p, y + 4*p, 2*p, 2*p, '#C0392B');
+            // 右樱桃
+            pxRect(x + 4*p, y + 3*p, 5*p, 5*p, '#E74C3C');
+            pxRect(x + 5*p, y + 2*p, 3*p, p, '#E74C3C');
+            pxRect(x + 5*p, y + 4*p, 2*p, 2*p, '#C0392B');
+            // 高光
+            pxRect(x + p, y + 3*p, p, p, '#FFF');
+            pxRect(x + 5*p, y + 3*p, p, p, '#FFF');
+            // 茎
+            pxRect(x + 3*p, y, p, 3*p, '#228B22');
+            pxRect(x + 5*p, y + p, p, 2*p, '#228B22');
+            // 引线
+            pxRect(x + 6*p, y - p, 2*p, 2*p, '#333');
+            // 火花
+            const sparkFrame = Math.floor(frameCount / 8) % 3;
+            const sparkColors = ['#F1C40F', '#E67E22', '#E74C3C'];
+            pxRect(x + 7*p, y - 2*p, 2*p, 2*p, sparkColors[sparkFrame]);
+            pxRect(x + 8*p, y - 3*p, p, p, '#F1C40F');
+            // 眼睛（紧张表情）
+            pxRect(x + 2*p, y + 4*p, p, p, '#333');
+            pxRect(x + 6*p, y + 4*p, p, p, '#333');
+            // 嘴（紧张）
+            pxRect(x + 3*p, y + 6*p, 3*p, p, '#333');
+        }
+
+        function drawPixelPot(x, y) {
+            const p = PX;
+            // 盆沿
+            pxRect(x - p, y, 10*p, 2*p, '#C49A6A');
+            pxRect(x, y + p, 8*p, p, '#B8895A');
+            // 盆身
+            pxRect(x + p, y + 2*p, 6*p, 5*p, '#A0784A');
+            pxRect(x + 2*p, y + 3*p, 4*p, 3*p, '#8B6840');
+            // 底部
+            pxRect(x + 2*p, y + 7*p, 4*p, p, '#7A5A36');
+            // 轮廓
+            pxOutline(x - p, y, 10*p, 8*p, '#5a3e2b', p);
+        }
+
+        // ============ 像素子弹绘制 ============
+        function drawPixelBullet(x, y) {
+            const p = PX;
+            // 豌豆子弹
+            pxRect(x, y, 4*p, 4*p, '#32CD32');
+            pxRect(x + p, y + p, 2*p, 2*p, '#7FFF00');
+            pxOutline(x, y, 4*p, 4*p, '#006400', p);
+            // 发光
+            ctx.globalAlpha = 0.3;
+            pxRect(x - p, y - p, 6*p, 6*p, '#ADFF2F');
+            ctx.globalAlpha = 1;
+        }
+
+        // ============ 像素阳光绘制 ============
+        function drawPixelSun(x, y, size) {
+            const p = PX;
+            const s = size || 3;
+            // 光芒
+            const glow = Math.sin(frameCount * 0.1) * 0.3 + 0.7;
+            ctx.globalAlpha = glow * 0.4;
+            pxRect(x - p, y - p, (s*2+2)*p, (s*2+2)*p, '#FFF8DC');
+            ctx.globalAlpha = 1;
+            // 主体
+            pxRect(x, y, s*2*p, s*2*p, '#FFD700');
+            pxRect(x + p, y + p, (s*2-2)*p, (s*2-2)*p, '#FFEC8B');
+            // 高光
+            pxRect(x + p, y + p, p, p, '#FFF');
+        }
+
+        // ============ 像素平台绘制 ============
+        function drawPixelPlatform(p) {
+            const px = PX;
+            // 泥土层
+            pxRect(p.x, p.y + 4, p.width, p.height - 4, '#8B5A2B');
+            // 草地层
+            pxRect(p.x, p.y, p.width, 6, '#4CAF50');
+            pxRect(p.x, p.y, p.width, 3, '#66BB6A');
+            // 草地细节
+            for (let i = 0; i < p.width; i += 12) {
+                pxRect(p.x + i, p.y - 3, 3, 4, '#388E3C');
+                if (i + 6 < p.width) pxRect(p.x + i + 6, p.y - 2, 2, 3, '#43A047');
+            }
+            // 泥土纹理
+            for (let i = 4; i < p.width - 4; i += 16) {
+                pxRect(p.x + i, p.y + 8, 4, 3, '#7A4A20');
+            }
+            // 底部阴影
+            pxRect(p.x + 2, p.y + p.height - 3, p.width - 4, 3, '#5D3A1A');
+            // 边框
+            pxOutline(p.x, p.y, p.width, p.height, '#4a2a10', 2);
+        }
+
+        // ============ 像素目标绘制 ============
+        function drawPixelGoal(x, y) {
+            const p = PX;
+            const pulse = Math.sin(frameCount * 0.05) * 0.3 + 0.7;
+            // 光晕
+            ctx.globalAlpha = pulse * 0.3;
+            pxRect(x - 4*p, y - 4*p, 16*p, 16*p, '#FFD700');
+            ctx.globalAlpha = 1;
+            // 向日葵目标
+            drawPixelSunflower(x, y);
+            // 星星装饰
+            const starY = y - 4*p + Math.sin(frameCount * 0.08) * 3;
+            pxRect(x + 8*p, starY, 2*p, 2*p, '#FFF');
+            pxRect(x - 2*p, starY + 2*p, 2*p, 2*p, '#FFF');
+        }
+
+        // ============ 游戏类 ============
+        class Player {
+            constructor(x, y) {
+                this.x = x; this.y = y; this.width = 28; this.height = 38;
+                this.vx = 0; this.vy = 0; this.onGround = false;
+                this.canPlantSpot = null; this.plantCooldown = 0;
+                this.coyoteTimer = 0; this.prevVy = 0; this.prevY = y;
+                this.facingRight = true;
+            }
+            update(plats, buls, suns) {
+                const speed = keys.shift ? FAST_SPEED : BASE_SPEED;
+                if (keys.left) { this.vx = -speed; this.facingRight = false; }
+                else if (keys.right) { this.vx = speed; this.facingRight = true; }
+                else this.vx = 0;
+
+                if (this.onGround) this.coyoteTimer = COYOTE_TIME;
+                else if (this.coyoteTimer > 0) this.coyoteTimer--;
+                if (keys.jump && (this.onGround || this.coyoteTimer > 0)) {
+                    this.vy = JUMP_FORCE; this.onGround = false; this.coyoteTimer = 0;
+                    createParticles(this.x + this.width/2, this.y + this.height, '#8B5A2B', 6);
+                }
+                this.vy += GRAVITY;
+                if (this.vy > 12) this.vy = 12;
+                this.prevY = this.y;
+                this.x += this.vx; this.y += this.vy;
+                if (this.x < 0) this.x = 0;
+                if (this.x + this.width > W) this.x = W - this.width;
+                this.onGround = false;
+
+                for (let pl of plats) {
+                    if (this.vy >= 0 && this.x + this.width > pl.x + 4 && this.x < pl.x + pl.width - 4 &&
+                        this.y + this.height >= pl.y && this.y + this.height <= pl.y + pl.height + 12) {
+                        this.y = pl.y - this.height; this.vy = 0; this.onGround = true;
+                    }
+                }
+                for (let pl of plats) {
+                    if (this.vy < 0 && this.x + this.width > pl.x + 2 && this.x < pl.x + pl.width - 2 &&
+                        this.y < pl.y + pl.height && this.y + this.height > pl.y) {
+                        this.y = pl.y + pl.height; this.vy = 0;
+                    }
+                }
+                // 踩子弹弹跳
+                for (let i = buls.length - 1; i >= 0; i--) {
+                    const b = buls[i];
+                    const footY = this.y + this.height;
+                    const prevFootY = this.prevY + this.height;
+                    if (this.vy > 0 && prevFootY <= b.y + 2 && footY >= b.y && footY <= b.y + 12 &&
+                        this.x + this.width > b.x && this.x < b.x + b.width) {
+                        this.vy = BOUNCE_FORCE; this.onGround = false; buls.splice(i, 1);
+                        createParticles(this.x + this.width/2, footY, '#FFD700', 10);
+                    }
+                }
+                // 踩大喷菇弹跳（蘑菇帽顶部碰撞）
+                for (const plant of plants) {
+                    if (plant.type !== 'fumeshroom') continue;
+                    const footY = this.y + this.height;
+                    const prevFootY = this.prevY + this.height;
+                    // 蘑菇帽顶部碰撞区域（蘑菇帽在 y-2p 到 y+6p，取 y-6 为弹跳面）
+                    const mushTop = plant.y - 6;
+                    if (this.vy > 0 && prevFootY <= mushTop + 4 && footY >= mushTop &&
+                        footY <= mushTop + 14 &&
+                        this.x + this.width > plant.x && this.x < plant.x + plant.width) {
+                        this.vy = MUSHROOM_BOUNCE_FORCE; this.onGround = false;
+                        plant.bounceAnim = 10; // 触发蘑菇压缩动画
+                        createParticles(this.x + this.width/2, footY, '#9B6DC6', 12);
+                        createParticles(this.x + this.width/2, footY, '#D4B5E8', 8);
+                        addMessage('🍄 蘑菇弹跳！', '#D4B5E8', 60);
+                    }
+                }
+                // 拾取阳光
+                for (let i = suns.length - 1; i >= 0; i--) {
+                    const s = suns[i];
+                    if (this.x + this.width > s.x - 10 && this.x < s.x + s.width + 10 &&
+                        this.y + this.height > s.y - 10 && this.y < s.y + s.height + 10) {
+                        sunAmount += s.value; suns.splice(i, 1);
+                        createParticles(s.x + s.width/2, s.y + s.height/2, '#FFD700', 8);
+                        addMessage(`+${s.value} ☀`, '#FFD700', 60);
+                    }
+                }
+                if (this.plantCooldown > 0) this.plantCooldown--;
+                this.prevVy = this.vy;
+                this.canPlantSpot = null;
+                for (let spot of plantSpots) {
+                    if (this.x + this.width > spot.x - 10 && this.x < spot.x + spot.width + 10 &&
+                        this.y + this.height > spot.y - 10 && this.y < spot.y + spot.height + 10) {
+                        if (!plants.some(p => p.spotIndex === spot.index)) { this.canPlantSpot = spot; break; }
+                    }
+                }
+            }
+            draw() {
+                drawPixelPlayer(this.x, this.y, this.width / PX, this.height / PX, this.facingRight, this.onGround, this.vy);
+                // 种植提示
+                if (this.canPlantSpot) {
+                    const def = plantDefs[selectedPlantIndex];
+                    const cost = def.cost;
+                    const affordable = currentLevel === 1 || sunAmount >= cost;
+                    const label = currentLevel === 1 ? `按 E 种植${def.name}` : `按 E 种植${def.name} (${cost}☀)`;
+                    drawPixelText(label, this.x + this.width/2, this.y - 16, 13,
+                        affordable ? '#FFF' : '#FF6666', '#000', 'center');
+                }
+            }
+        }
+
+        function getPlantCost(type) {
+            const costs = { peashooter: 100, sunflower: 50, fumeshroom: 75, cherrybomb: 150 };
+            return costs[type] || 100;
+        }
+
+        class Peashooter {
+            constructor(x, y, si) { this.x = x; this.y = y; this.width = 24; this.height = 32; this.shootTimer = 0; this.spotIndex = si; this.type = 'peashooter'; }
+            update(buls) { this.shootTimer++; if (this.shootTimer >= SHOOT_INTERVAL) { this.shootTimer = 0; buls.push(new Bullet(this.x + this.width, this.y + 4)); } }
+            draw() { drawPixelPeashooter(this.x, this.y); }
+        }
+
+        class Sunflower {
+            constructor(x, y, si) { this.x = x; this.y = y; this.width = 24; this.height = 32; this.sunTimer = SUN_INTERVAL; this.spotIndex = si; this.type = 'sunflower'; }
+            update(suns) { this.sunTimer--; if (this.sunTimer <= 0) { this.sunTimer = SUN_INTERVAL; suns.push(new SunPickup(this.x + 4, this.y - 10)); } }
+            draw() { drawPixelSunflower(this.x, this.y); }
+        }
+
+        class Fumeshroom {
+            constructor(x, y, si) { this.x = x; this.y = y; this.width = 24; this.height = 32; this.spotIndex = si; this.type = 'fumeshroom'; this.fumeTimer = 0; this.fumes = []; this.bounceAnim = 0; }
+            update() {
+                this.fumeTimer++;
+                if (this.bounceAnim > 0) this.bounceAnim--;
+                if (this.fumeTimer % 30 === 0) {
+                    this.fumes.push({ x: this.x + 12, y: this.y - 5, life: 60, vy: -0.5, vx: (Math.random()-0.5)*0.5 });
+                }
+                for (let i = this.fumes.length - 1; i >= 0; i--) {
+                    this.fumes[i].x += this.fumes[i].vx;
+                    this.fumes[i].y += this.fumes[i].vy;
+                    this.fumes[i].life--;
+                    if (this.fumes[i].life <= 0) this.fumes.splice(i, 1);
+                }
+            }
+            draw() {
+                // 弹跳压缩动画
+                const squash = this.bounceAnim > 5 ? 3 : (this.bounceAnim > 0 ? -2 : 0);
+                drawPixelFumeshroom(this.x, this.y + squash);
+                // 烟雾粒子
+                for (const f of this.fumes) {
+                    ctx.globalAlpha = f.life / 60 * 0.5;
+                    pxRect(f.x - 4, f.y - 4, 12, 12, '#9B6DC6');
+                    ctx.globalAlpha = 1;
+                }
+            }
+        }
+
+        class CherryBomb {
+            constructor(x, y, si) { this.x = x; this.y = y; this.width = 24; this.height = 32; this.spotIndex = si; this.type = 'cherrybomb'; this.fuseTimer = 120; this.exploded = false; }
+            update() {
+                this.fuseTimer--;
+                if (this.fuseTimer <= 0 && !this.exploded) {
+                    this.exploded = true;
+                    // 爆炸效果
+                    createParticles(this.x + 12, this.y + 16, '#FF4500', 20);
+                    createParticles(this.x + 12, this.y + 16, '#FFD700', 15);
+                    createParticles(this.x + 12, this.y + 16, '#FF6347', 10);
+                    addMessage('💥 爆炸！', '#FF4500', 90);
+                    // 爆炸弹飞玩家
+                    if (player) {
+                        const pdx = (player.x + player.width/2) - (this.x + 12);
+                        const pdy = (player.y + player.height/2) - (this.y + 16);
+                        const pdist = Math.sqrt(pdx*pdx + pdy*pdy);
+                        if (pdist < BOMB_BLAST_RANGE) {
+                            const forceMult = 1 - (pdist / BOMB_BLAST_RANGE) * 0.5;
+                            player.vy = BOMB_BLAST_FORCE * forceMult;
+                            player.vx += (pdx > 0 ? 1 : -1) * 4 * forceMult;
+                            player.onGround = false;
+                            createParticles(player.x + player.width/2, player.y + player.height, '#FF4500', 15);
+                            addMessage('🔥 被炸飞了！', '#FF6347', 60);
+                        }
+                    }
+                    // 伤害范围内敌人
+                    for (let i = enemies.length - 1; i >= 0; i--) {
+                        const e = enemies[i];
+                        const dx = e.x - this.x, dy = e.y - this.y;
+                        if (Math.sqrt(dx*dx + dy*dy) < 120) {
+                            enemies.splice(i, 1);
+                            createParticles(e.x + e.width/2, e.y + e.height/2, '#FF4500', 8);
+                        }
+                    }
+                }
+            }
+            draw() {
+                if (!this.exploded) {
+                    drawPixelCherryBomb(this.x, this.y);
+                    // 倒计时闪烁
+                    if (this.fuseTimer < 40 && Math.floor(frameCount / 4) % 2 === 0) {
+                        ctx.globalAlpha = 0.3;
+                        pxRect(this.x - 6, this.y - 6, 36, 44, '#FF4500');
+                        ctx.globalAlpha = 1;
+                    }
+                }
+            }
+            get alive() { return !this.exploded; }
+        }
+
+        class SunPickup {
+            constructor(x, y) { this.x = x; this.y = y; this.width = 18; this.height = 18; this.vy = 0.3; this.life = 300; this.value = 50; this.onPlatform = false; }
+            update(plats) {
+                if (!this.onPlatform) {
+                    this.y += this.vy;
+                    for (let p of plats) {
+                        if (this.y + this.height >= p.y && this.y + this.height <= p.y + p.height + 5 &&
+                            this.x + this.width > p.x && this.x < p.x + p.width) {
+                            this.y = p.y - this.height; this.vy = 0; this.onPlatform = true; break;
+                        }
+                    }
+                }
+                this.life--; return this.life > 0 && this.y <= H;
+            }
+            draw() {
+                const alpha = this.life < 60 ? this.life / 60 : 1;
+                ctx.globalAlpha = alpha;
+                drawPixelSun(this.x, this.y, 2);
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        class Bullet {
+            constructor(x, y) { this.x = x; this.y = y; this.width = 12; this.height = 12; this.speed = BULLET_SPEED; this.active = true; }
+            update() { this.x += this.speed; if (this.x > W - 20) this.active = false; }
+            draw() { drawPixelBullet(this.x, this.y); }
+        }
+
+        class Goal {
+            constructor(x, y) { this.x = x; this.y = y; this.width = 40; this.height = 50; }
+            update() {}
+            draw() { drawPixelGoal(this.x, this.y); }
+        }
+
+        // ============ 敌人系统 ============
+        class Enemy {
+            constructor(x, y, type) {
+                this.x = x; this.y = y; this.width = 24; this.height = 24;
+                this.vx = -0.8; this.vy = 0; this.type = type; this.hp = 3; this.alive = true;
+                this.animTimer = 0;
+            }
+            update(plats) {
+                this.animTimer++;
+                this.vy += GRAVITY;
+                this.x += this.vx;
+                this.y += this.vy;
+                // 平台碰撞
+                for (let p of plats) {
+                    if (this.vy >= 0 && this.x + this.width > p.x && this.x < p.x + p.width &&
+                        this.y + this.height >= p.y && this.y + this.height <= p.y + p.height + 12) {
+                        this.y = p.y - this.height; this.vy = 0;
+                    }
+                }
+                // 边界反弹
+                if (this.x < 0) { this.x = 0; this.vx = Math.abs(this.vx); }
+                if (this.x + this.width > W) { this.x = W - this.width; this.vx = -Math.abs(this.vx); }
+                if (this.y > H + 50) this.alive = false;
+                // 子弹碰撞
+                for (let i = bullets.length - 1; i >= 0; i--) {
+                    const b = bullets[i];
+                    if (this.x + this.width > b.x && this.x < b.x + b.width &&
+                        this.y + this.height > b.y && this.y < b.y + b.height) {
+                        this.hp--;
+                        bullets.splice(i, 1);
+                        createParticles(b.x, b.y, '#7FFF00', 5);
+                        if (this.hp <= 0) {
+                            this.alive = false;
+                            createParticles(this.x + this.width/2, this.y + this.height/2, '#FF6347', 12);
+                            sunAmount += 25;
+                            addMessage('+25 ☀', '#FFD700', 60);
+                        }
+                    }
+                }
+                // 碰撞玩家
+                if (player && this.x + this.width > player.x && this.x < player.x + player.width &&
+                    this.y + this.height > player.y && this.y < player.y + player.height) {
+                    // 踩敌人消灭
+                    if (player.vy > 0 && player.y + player.height < this.y + this.height/2 + 8) {
+                        this.alive = false;
+                        player.vy = JUMP_FORCE * 0.7;
+                        createParticles(this.x + this.width/2, this.y, '#FF6347', 10);
+                        sunAmount += 25;
+                    }
+                }
+            }
+            draw() {
+                const p = PX;
+                const bob = Math.sin(this.animTimer * 0.1) * 2;
+                if (this.type === 'slime') {
+                    // 史莱姆敌人
+                    pxRect(this.x, this.y + bob, this.width, this.height, '#4CAF50');
+                    pxRect(this.x + 3, this.y + 3 + bob, this.width - 6, this.height - 6, '#66BB6A');
+                    // 眼睛
+                    pxRect(this.x + 5, this.y + 8 + bob, 4, 4, '#FFF');
+                    pxRect(this.x + 15, this.y + 8 + bob, 4, 4, '#FFF');
+                    pxRect(this.x + 7, this.y + 10 + bob, 2, 2, '#333');
+                    pxRect(this.x + 17, this.y + 10 + bob, 2, 2, '#333');
+                    pxOutline(this.x, this.y + bob, this.width, this.height, '#2E7D32', 2);
+                } else if (this.type === 'bat') {
+                    // 蝙蝠敌人
+                    const wingOff = Math.sin(this.animTimer * 0.2) * 4;
+                    pxRect(this.x - 4, this.y + wingOff, 8, 6, '#5C3566');
+                    pxRect(this.x + this.width - 4, this.y + wingOff, 8, 6, '#5C3566');
+                    pxRect(this.x + 4, this.y + 2, this.width - 8, this.height - 4, '#7B4B8A');
+                    pxRect(this.x + 6, this.y + 8, 4, 3, '#FFF');
+                    pxRect(this.x + 14, this.y + 8, 4, 3, '#FFF');
+                    pxRect(this.x + 7, this.y + 9, 2, 2, '#FF0000');
+                    pxRect(this.x + 15, this.y + 9, 2, 2, '#FF0000');
+                }
+                // 血条
+                if (this.hp < 3) {
+                    pxRect(this.x, this.y - 6, this.width, 4, '#333');
+                    pxRect(this.x, this.y - 6, this.width * (this.hp / 3), 4, '#FF4444');
+                }
+            }
+        }
+
+        // ============ 粒子系统 ============
+        function createParticles(x, y, color, count) {
+            for (let i = 0; i < (count || 8); i++) {
+                particles.push({
+                    x, y, vx: (Math.random() - 0.5) * 5, vy: (Math.random() - 0.5) * 5 - 2,
+                    life: 30, color, size: Math.random() * 4 + 2
+                });
+            }
+        }
+        function updateParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.life--;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+        }
+        function drawParticles() {
+            for (const p of particles) {
+                ctx.globalAlpha = p.life / 30;
+                pxRect(p.x, p.y, p.size, p.size, p.color);
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        // ============ 消息系统 ============
+        let messages = [];
+        function addMessage(text, color, duration) { messages.push({ text, color, timer: duration || 120 }); }
+        function updateMessages() { for (const m of messages) m.timer--; messages = messages.filter(m => m.timer > 0); }
+        function drawMessages() {
+            for (let i = 0; i < messages.length; i++) {
+                const m = messages[i];
+                const alpha = m.timer > 30 ? 1 : m.timer / 30;
+                ctx.globalAlpha = alpha;
+                drawPixelText(m.text, W/2, 60 + i * 30, 16, m.color, '#000', 'center');
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        // ============ 关卡初始化 ============
+        function initLevel1() {
+            platforms = [
+                { x: 50,  y: 420, width: 180, height: 24 },  // 第1级：起始平台
+                { x: 280, y: 320, width: 200, height: 24 },  // 第2级：差100，普通跳跃可达
+                { x: 540, y: 190, width: 160, height: 24 },  // 第3级：差130，需要二段跳
+                { x: 750, y: 60,  width: 160, height: 24 }   // 第4级：差130，需要二段跳
+            ];
+            plantSpots = [
+                { x: 310, y: 288, width: 24, height: 32, type: 'peashooter', index: 0 },  // 第2级平台上的豌豆射手
+                { x: 570, y: 158, width: 24, height: 32, type: 'sunflower', index: 1 }     // 第3级平台上的向日葵
+            ];
+            player = new Player(100, 390);
+            plants = []; bullets = []; particles = []; messages = []; sunPickups = []; enemies = [];
+            sunAmount = 0;
+            goal = new Goal(platforms[3].x + 60, platforms[3].y - 50);
+            gameState = 'playing'; frameCount = 0; showTutorial = true;
+            addMessage('欢迎来到植物塔防大冒险！', '#FFD700', 200);
+            addMessage('靠近花盆按 E 种植植物', '#FFF', 200);
+            addMessage('第2→3级台阶需要踩子弹二段跳！', '#ADFF2F', 300);
+        }
+
+        function initLevel2() {
+            platforms = [
+                { x: 50, y: 440, width: 250, height: 24 },
+                { x: 340, y: 370, width: 180, height: 24 },
+                { x: 560, y: 300, width: 160, height: 24 },
+                { x: 760, y: 230, width: 140, height: 24 }
+            ];
+            plantSpots = [
+                { x: 80, y: 408, width: 24, height: 32, type: 'sunflower', index: 0 },
+                { x: 150, y: 408, width: 24, height: 32, type: 'sunflower', index: 1 },
+                { x: 360, y: 338, width: 24, height: 32, type: 'peashooter', index: 2 },
+                { x: 580, y: 268, width: 24, height: 32, type: 'fumeshroom', index: 3 }
+            ];
+            player = new Player(100, 410);
+            plants = []; bullets = []; particles = []; messages = []; sunPickups = []; enemies = [];
+            sunAmount = 50;
+            goal = new Goal(platforms[3].x + 50, platforms[3].y - 50);
+            gameState = 'playing'; frameCount = 0; showTutorial = true;
+            addMessage('先种向日葵产阳光，再种攻击植物！', '#FFF', 200);
+            // 敌人
+            setTimeout(() => {
+                if (gameState === 'playing' && currentLevel === 2) {
+                    enemies.push(new Enemy(800, 100, 'slime'));
+                    enemies.push(new Enemy(600, 200, 'slime'));
+                }
+            }, 3000);
+        }
+
+        function initLevel3() {
+            platforms = [
+                { x: 50, y: 450, width: 180, height: 24 },
+                { x: 280, y: 380, width: 120, height: 24 },
+                { x: 450, y: 310, width: 140, height: 24 },
+                { x: 640, y: 240, width: 120, height: 24 },
+                { x: 800, y: 170, width: 120, height: 24 }
+            ];
+            plantSpots = [
+                { x: 70, y: 418, width: 24, height: 32, type: 'sunflower', index: 0 },
+                { x: 300, y: 348, width: 24, height: 32, type: 'peashooter', index: 1 },
+                { x: 480, y: 278, width: 24, height: 32, type: 'cherrybomb', index: 2 },
+                { x: 660, y: 208, width: 24, height: 32, type: 'fumeshroom', index: 3 }
+            ];
+            player = new Player(80, 420);
+            plants = []; bullets = []; particles = []; messages = []; sunPickups = []; enemies = [];
+            sunAmount = 75;
+            goal = new Goal(platforms[4].x + 40, platforms[4].y - 50);
+            gameState = 'playing'; frameCount = 0; showTutorial = true;
+            addMessage('第3关：利用樱桃炸弹消灭敌人！', '#FFD700', 200);
+            // 更多敌人
+            setTimeout(() => {
+                if (gameState === 'playing' && currentLevel === 3) {
+                    enemies.push(new Enemy(700, 200, 'slime'));
+                    enemies.push(new Enemy(500, 280, 'bat'));
+                    enemies.push(new Enemy(300, 350, 'slime'));
+                }
+            }, 2000);
+            setTimeout(() => {
+                if (gameState === 'playing' && currentLevel === 3) {
+                    enemies.push(new Enemy(850, 140, 'slime'));
+                    enemies.push(new Enemy(400, 300, 'bat'));
+                }
+            }, 8000);
+        }
+
+        function initCurrentLevel() {
+            if (currentLevel === 1) initLevel1();
+            else if (currentLevel === 2) initLevel2();
+            else if (currentLevel === 3) initLevel3();
+            else initLevel1(); // 未解锁关卡默认
+        }
+
+        // ============ 主更新 ============
+        function update() {
+            frameCount++;
+
+            // 过渡动画
+            if (transitionTarget !== null) {
+                transitionAlpha += 0.05;
+                if (transitionAlpha >= 1) {
+                    transitionAlpha = 0;
+                    gameState = transitionTarget;
+                    transitionTarget = null;
+                    if (gameState === 'playing') initCurrentLevel();
+                }
+                return;
+            }
+
+            if (gameState === 'menu') {
+                for (const btn of menuButtons) btn.update();
+            } else if (gameState === 'levelSelect') {
+                for (const btn of levelButtons) btn.update();
+                if (instructionsBackBtn) instructionsBackBtn.update();
+            } else if (gameState === 'instructions') {
+                if (instructionsBackBtn) instructionsBackBtn.update();
+            } else if (gameState === 'playing') {
+                updateGameplay();
+            }
+        }
+
+        function updateGameplay() {
+            for (let i = sunPickups.length - 1; i >= 0; i--) {
+                if (!sunPickups[i].update(platforms)) sunPickups.splice(i, 1);
+            }
+            // 种植
+            if (keys.plant && player.canPlantSpot && player.plantCooldown <= 0) {
+                const spot = player.canPlantSpot;
+                const def = plantDefs[selectedPlantIndex];
+                const cost = def.cost;
+                if (currentLevel === 1 || sunAmount >= cost) {
+                    if (currentLevel > 1) sunAmount -= cost;
+                    let plant;
+                    switch (def.type) {
+                        case 'peashooter': plant = new Peashooter(spot.x, spot.y, spot.index); break;
+                        case 'sunflower': plant = new Sunflower(spot.x, spot.y, spot.index); break;
+                        case 'fumeshroom': plant = new Fumeshroom(spot.x, spot.y, spot.index); break;
+                        case 'cherrybomb': plant = new CherryBomb(spot.x, spot.y, spot.index); break;
+                        default: plant = new Peashooter(spot.x, spot.y, spot.index);
+                    }
+                    plants.push(plant);
+                    player.plantCooldown = 30;
+                    createParticles(spot.x + 12, spot.y + 16, '#7FFF00', 8);
+                    if (showTutorial && def.type === 'peashooter')
+                        addMessage('豌豆射手开始射击！试试踩子弹跳更高！', '#FFD700', 180);
+                } else {
+                    addMessage('阳光不足！', '#FF6666', 60);
+                }
+            }
+            // 更新植物
+            for (let i = plants.length - 1; i >= 0; i--) {
+                const plant = plants[i];
+                if (plant instanceof Peashooter) plant.update(bullets);
+                else if (plant instanceof Sunflower) plant.update(sunPickups);
+                else if (plant instanceof Fumeshroom) plant.update();
+                else if (plant instanceof CherryBomb) plant.update();
+                // 移除已爆炸的樱桃炸弹
+                if (plant instanceof CherryBomb && !plant.alive) plants.splice(i, 1);
+            }
+            for (const b of bullets) b.update();
+            bullets = bullets.filter(b => b.active);
+            // 更新敌人
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                enemies[i].update(platforms);
+                if (!enemies[i].alive) enemies.splice(i, 1);
+            }
+            player.update(platforms, bullets, sunPickups);
+            goal.update();
+            // 通关检测
+            if (player.x + player.width > goal.x && player.x < goal.x + goal.width &&
+                player.y + player.height > goal.y && player.y < goal.y + goal.height) {
+                gameState = 'win';
+                if (currentLevel < maxUnlockedLevel + 1 && currentLevel >= maxUnlockedLevel) {
+                    maxUnlockedLevel = Math.max(maxUnlockedLevel, currentLevel + 1);
+                }
+                addMessage('🎉 通关！', '#FFD700', 999);
+                addMessage('按 N 进入下一关 | 按 M 返回菜单', '#FFF', 999);
+            }
+            // 掉落重置
+            if (player.y > H + 20) initCurrentLevel();
+            updateParticles();
+            updateMessages();
+        }
+
+        // ============ 绘制函数 ============
+        function drawMenuBackground() {
+            // 天空渐变
+            const grad = ctx.createLinearGradient(0, 0, 0, H);
+            grad.addColorStop(0, '#87CEEB');
+            grad.addColorStop(0.6, '#B0E0FF');
+            grad.addColorStop(1, '#98FB98');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, W, H);
+            // 像素云朵
+            drawPixelCloud(80, 60, 1.2);
+            drawPixelCloud(350, 40, 0.8);
+            drawPixelCloud(650, 70, 1.0);
+            drawPixelCloud(820, 50, 0.6);
+            // 远山
+            pxRect(0, 340, W, 8, '#6B8E23');
+            pxRect(0, 348, W, 4, '#556B2F');
+            // 草地
+            pxRect(0, 440, W, 100, '#4CAF50');
+            pxRect(0, 440, W, 6, '#66BB6A');
+            // 草地细节
+            for (let i = 0; i < W; i += 18) {
+                pxRect(i + Math.sin(i * 0.3) * 4, 435, 3, 8, '#388E3C');
+            }
+            // 装饰向日葵
+            const sf1x = 60 + Math.sin(frameCount * 0.02) * 3;
+            drawPixelSunflower(sf1x, 420);
+            const sf2x = 850 + Math.sin(frameCount * 0.02 + 1) * 3;
+            drawPixelSunflower(sf2x, 430);
+            // 装饰花盆
+            drawPixelPot(440, 460);
+            drawPixelPot(500, 465);
+        }
+
+        function drawPixelCloud(x, y, scale) {
+            const s = scale || 1;
+            const p = PX;
+            ctx.globalAlpha = 0.8;
+            pxRect(x, y, 30*p*s, 12*p*s, '#FFF');
+            pxRect(x + 6*p*s, y - 6*p*s, 18*p*s, 8*p*s, '#FFF');
+            pxRect(x + 3*p*s, y - 3*p*s, 8*p*s, 6*p*s, '#F0F8FF');
+            ctx.globalAlpha = 1;
+        }
+
+        function drawGameBackground() {
+            // 天空
+            const grad = ctx.createLinearGradient(0, 0, 0, H);
+            grad.addColorStop(0, '#87CEEB');
+            grad.addColorStop(0.7, '#B0E0FF');
+            grad.addColorStop(1, '#90EE90');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, W, H);
+            // 云
+            drawPixelCloud(100 + (frameCount * 0.2) % (W + 200) - 100, 30, 0.7);
+            drawPixelCloud(400 + (frameCount * 0.15) % (W + 200) - 100, 50, 0.5);
+            // 草地底部
+            pxRect(0, H - 40, W, 40, '#4CAF50');
+            pxRect(0, H - 40, W, 4, '#66BB6A');
+            for (let i = 0; i < W; i += 15) {
+                pxRect(i, H - 44, 2, 6, '#388E3C');
+            }
+        }
+
+        function drawPlantSpots() {
+            for (const spot of plantSpots) {
+                if (plants.some(p => p.spotIndex === spot.index)) continue;
+                const alpha = 0.5 + Math.sin(frameCount * 0.08) * 0.3;
+                // 花盆
+                drawPixelPot(spot.x, spot.y + 20);
+                // 显示当前选中植物的图标
+                ctx.globalAlpha = alpha;
+                const def = plantDefs[selectedPlantIndex];
+                drawPixelText(def.icon, spot.x + 12, spot.y + 6, 16, '#FFD700', '#000', 'center');
+                ctx.globalAlpha = 1;
+                // 虚线框
+                ctx.setLineDash([4, 4]);
+                ctx.strokeStyle = `rgba(255,215,0,${alpha})`;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(spot.x - 2, spot.y - 2, 28, 36);
+                ctx.setLineDash([]);
+            }
+        }
+
+        function drawGameUI() {
+            // 底部UI栏
+            pxRect(0, H - 36, W, 36, 'rgba(0,0,0,0.7)');
+            pxRect(0, H - 36, W, 2, '#5a3e2b');
+            // 控制提示
+            drawPixelText('← → 移动 | 空格 跳跃 | Shift 加速 | 1-4 选植物 | E 种植 | R 重置 | ESC 菜单',
+                W/2, H - 18, 12, '#CCC', null, 'center');
+
+            // ====== 左上角：阳光 + 植物栏 ======
+            const panelX = 8, panelY = 8;
+            const cardW = 52, cardH = 64, cardGap = 4;
+            const panelW = cardW * 4 + cardGap * 3 + 8;
+            const panelH = 42 + cardH + 6;
+
+            // 面板背景
+            pxRect(panelX, panelY, panelW, panelH, 'rgba(0,0,0,0.75)');
+            pxOutline(panelX, panelY, panelW, panelH, '#5a3e2b', 2);
+
+            // 阳光显示（面板顶部）
+            drawPixelSun(panelX + 8, panelY + 6, 2);
+            drawPixelText(`${sunAmount}`, panelX + 50, panelY + 16, 16, '#FFD700', '#000', 'center');
+            // 分隔线
+            pxRect(panelX + 4, panelY + 34, panelW - 8, 2, '#5a3e2b');
+
+            // 植物卡片
+            for (let i = 0; i < plantDefs.length; i++) {
+                const def = plantDefs[i];
+                const cx = panelX + 4 + i * (cardW + cardGap);
+                const cy = panelY + 40;
+                const isSelected = (i === selectedPlantIndex);
+                const affordable = currentLevel === 1 || sunAmount >= def.cost;
+
+                // 卡片背景
+                if (isSelected) {
+                    // 选中高亮
+                    pxRect(cx - 2, cy - 2, cardW + 4, cardH + 4, '#FFD700');
+                    pxRect(cx, cy, cardW, cardH, '#3a2a10');
+                } else {
+                    pxRect(cx, cy, cardW, cardH, affordable ? '#2a1a08' : '#1a1010');
+                }
+                pxOutline(cx, cy, cardW, cardH, affordable ? '#8B5A2B' : '#555', 2);
+
+                // 植物图标（用像素绘制缩略图）
+                const iconX = cx + cardW / 2 - 12;
+                const iconY = cy + 4;
+                if (def.type === 'peashooter') drawPixelPeashooter(iconX, iconY);
+                else if (def.type === 'sunflower') drawPixelSunflower(iconX, iconY);
+                else if (def.type === 'fumeshroom') drawPixelFumeshroom(iconX, iconY);
+                else if (def.type === 'cherrybomb') drawPixelCherryBomb(iconX, iconY);
+
+                // 费用
+                const costColor = affordable ? '#FFD700' : '#FF6666';
+                drawPixelText(`${def.cost}`, cx + cardW / 2, cy + cardH - 10, 11, costColor, '#000', 'center');
+
+                // 快捷键编号
+                drawPixelText(def.key, cx + 6, cy + 6, 10, isSelected ? '#FFD700' : '#AAA', null, 'left');
+
+                // 不可购买遮罩
+                if (!affordable) {
+                    ctx.globalAlpha = 0.4;
+                    pxRect(cx, cy, cardW, cardH, '#000');
+                    ctx.globalAlpha = 1;
+                }
+            }
+
+            // 关卡显示
+            pxRect(W - 100, 8, 90, 28, 'rgba(0,0,0,0.6)');
+            drawPixelText(`第${currentLevel}关`, W - 55, 22, 14, '#FFF', '#000', 'center');
+        }
+
+        function drawWinScreen() {
+            if (gameState !== 'win') return;
+            ctx.fillStyle = 'rgba(0,0,0,0.75)';
+            ctx.fillRect(0, 0, W, H);
+            // 星星装饰
+            for (let i = 0; i < 8; i++) {
+                const sx = 100 + i * 100 + Math.sin(frameCount * 0.05 + i) * 20;
+                const sy = 80 + Math.cos(frameCount * 0.07 + i * 2) * 15;
+                pxRect(sx, sy, 8, 8, '#FFD700');
+            }
+            drawPixelText('🎉 通关！🎉', W/2, 160, 48, '#FFD700', '#4a2a10', 'center');
+            drawPixelText(`第 ${currentLevel} 关 完成`, W/2, 220, 24, '#FFF', '#000', 'center');
+            if (currentLevel < 3) {
+                drawPixelText('按 N 进入下一关', W/2, 300, 20, '#ADFF2F', '#000', 'center');
+            }
+            drawPixelText('按 M 返回菜单', W/2, 340, 20, '#CCC', '#000', 'center');
+            drawPixelText('按 R 重新挑战', W/2, 370, 20, '#CCC', '#000', 'center');
+        }
+
+        // ============ 主绘制 ============
+        function draw() {
+            ctx.clearRect(0, 0, W, H);
+
+            if (gameState === 'menu') {
+                drawMenuBackground();
+                // 标题
+                drawPixelText('植物塔防大冒险', W/2, 120, 42, '#FFD700', '#4a2a10', 'center');
+                drawPixelText('— 像素版 —', W/2, 165, 18, '#FFF', '#333', 'center');
+                // 装饰叶子
+                pxRect(W/2 - 160, 105, 12, 6, '#4CAF50');
+                pxRect(W/2 + 148, 105, 12, 6, '#4CAF50');
+                // 按钮
+                for (const btn of menuButtons) btn.draw();
+                // 版本
+                drawPixelText('v1.0 Pixel Edition', W/2, H - 20, 11, 'rgba(255,255,255,0.4)', null, 'center');
+            } else if (gameState === 'levelSelect') {
+                drawMenuBackground();
+                drawPixelText('关卡选择', W/2, 120, 36, '#FFD700', '#4a2a10', 'center');
+                // 关卡按钮
+                for (let i = 0; i < levelButtons.length; i++) {
+                    const btn = levelButtons[i];
+                    const locked = (i + 1) > maxUnlockedLevel;
+                    if (locked) {
+                        pxRect(btn.x, btn.y, btn.w, btn.h, 'rgba(100,100,100,0.5)');
+                        pxOutline(btn.x, btn.y, btn.w, btn.h, '#555', 2);
+                        drawPixelText('🔒', btn.x + btn.w/2, btn.y + btn.h/2 - 10, 20, '#888', null, 'center');
+                        drawPixelText('???', btn.x + btn.w/2, btn.y + btn.h/2 + 14, 14, '#888', null, 'center');
+                    } else {
+                        btn.draw();
+                        // 星级显示（简化）
+                        const stars = i + 1 <= maxUnlockedLevel - 1 ? '⭐' : '☆';
+                        drawPixelText(stars, btn.x + btn.w/2, btn.y + btn.h - 12, 12, '#FFD700', null, 'center');
+                    }
+                }
+                if (instructionsBackBtn) instructionsBackBtn.draw();
+            } else if (gameState === 'instructions') {
+                drawMenuBackground();
+                drawPixelText('游戏说明', W/2, 60, 36, '#FFD700', '#4a2a10', 'center');
+                const instructions = [
+                    '🎮 操作说明：',
+                    '← → / A D ：左右移动',
+                    '空格 / W / ↑ ：跳跃',
+                    'Shift ：加速跑',
+                    '1-4 数字键：选择植物',
+                    'E ：种植选中的植物',
+                    'R ：重置当前关卡',
+                    'ESC ：返回菜单',
+                    '',
+                    '🌱 游戏玩法：',
+                    '按 1-4 选择要种植的植物类型',
+                    '靠近花盆按 E 种植当前选中的植物',
+                    '豌豆射手会发射豌豆子弹',
+                    '踩子弹可以超级弹跳！',
+                    '向日葵会产出阳光资源',
+                    '大喷菇释放毒雾攻击敌人',
+                    '樱桃炸弹倒计时后爆炸！',
+                    '',
+                    '🎯 目标：到达金色向日葵即可通关！'
+                ];
+                for (let i = 0; i < instructions.length; i++) {
+                    const line = instructions[i];
+                    const isHeader = line.startsWith('🎮') || line.startsWith('🌱') || line.startsWith('🎯');
+                    drawPixelText(line, W/2, 110 + i * 22, isHeader ? 16 : 13,
+                        isHeader ? '#FFD700' : '#FFF', '#000', 'center');
+                }
+                if (instructionsBackBtn) instructionsBackBtn.draw();
+            } else if (gameState === 'playing' || gameState === 'win') {
+                drawGameBackground();
+                if (!platforms) return;
+                drawPlantSpots();
+                for (const p of platforms) drawPixelPlatform(p);
+                for (const plant of plants) plant.draw();
+                for (const b of bullets) b.draw();
+                for (const s of sunPickups) s.draw();
+                for (const e of enemies) e.draw();
+                goal.draw();
+                player.draw();
+                drawParticles();
+                drawMessages();
+                drawGameUI();
+                drawWinScreen();
+            }
+
+            // 过渡动画
+            if (transitionTarget !== null) {
+                ctx.fillStyle = `rgba(0,0,0,${transitionAlpha})`;
+                ctx.fillRect(0, 0, W, H);
+            }
+        }
+
+        // ============ 游戏循环 ============
+        function gameLoop() {
+            try { update(); draw(); } catch (e) { console.error(e); }
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ============ 输入处理 ============
+        function handleKeyDown(e) {
+            if (['ArrowLeft','Left','a','A'].includes(e.key)) { keys.left = true; e.preventDefault(); }
+            if (['ArrowRight','Right','d','D'].includes(e.key)) { keys.right = true; e.preventDefault(); }
+            if ([' ','ArrowUp','Up','w','W'].includes(e.key)) { keys.jump = true; e.preventDefault(); }
+            if (['e','E'].includes(e.key)) { keys.plant = true; e.preventDefault(); }
+            if (['r','R'].includes(e.key)) { if (gameState === 'playing') initCurrentLevel(); e.preventDefault(); }
+            if (e.key === 'Shift') { keys.shift = true; e.preventDefault(); }
+            if (e.key === 'Escape') { startTransition('menu'); e.preventDefault(); }
+            // 数字键选择植物
+            if (gameState === 'playing') {
+                if (e.key === '1') { selectedPlantIndex = 0; e.preventDefault(); }
+                if (e.key === '2') { selectedPlantIndex = 1; e.preventDefault(); }
+                if (e.key === '3') { selectedPlantIndex = 2; e.preventDefault(); }
+                if (e.key === '4') { selectedPlantIndex = 3; e.preventDefault(); }
+            }
+            if ((e.key === 'n' || e.key === 'N') && gameState === 'win') {
+                if (currentLevel < 3) { currentLevel++; initCurrentLevel(); }
+                e.preventDefault();
+            }
+            if ((e.key === 'm' || e.key === 'M') && gameState === 'win') {
+                startTransition('menu'); e.preventDefault();
+            }
+        }
+        function handleKeyUp(e) {
+            if (['ArrowLeft','Left','a','A'].includes(e.key)) keys.left = false;
+            if (['ArrowRight','Right','d','D'].includes(e.key)) keys.right = false;
+            if ([' ','ArrowUp','Up','w','W'].includes(e.key)) keys.jump = false;
+            if (['e','E'].includes(e.key)) keys.plant = false;
+            if (e.key === 'Shift') keys.shift = false;
+        }
+
+        // 鼠标事件
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = W / rect.width;
+            const scaleY = H / rect.height;
+            mouseX = (e.clientX - rect.left) * scaleX;
+            mouseY = (e.clientY - rect.top) * scaleY;
+        });
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = W / rect.width;
+            const scaleY = H / rect.height;
+            mouseX = (e.clientX - rect.left) * scaleX;
+            mouseY = (e.clientY - rect.top) * scaleY;
+            mouseClicked = true;
+            // 处理按钮点击
+            if (gameState === 'menu') {
+                for (const btn of menuButtons) btn.click();
+            } else if (gameState === 'levelSelect') {
+                for (const btn of levelButtons) btn.click();
+                if (instructionsBackBtn) instructionsBackBtn.click();
+            } else if (gameState === 'instructions') {
+                if (instructionsBackBtn) instructionsBackBtn.click();
+            }
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+        }, { passive: false });
+        document.addEventListener('keydown', handleKeyDown);
+        document.addEventListener('keyup', handleKeyUp);
+
+        // ============ 初始化 ============
+        initMenuButtons();
+        initLevelSelectButtons();
+        gameLoop();
+    })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>保卫向日葵 - 精英独眼巨怪 | 阳光紧缩版 | 高难度经济</title>
+    <style>
+        * {
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: linear-gradient(145deg, #3a7ca5 0%, #1e4a6e 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', 'Courier New', 'Press Start 2P', monospace;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .game-container {
+            background: #e9c891;
+            border-radius: 48px;
+            box-shadow: 0 20px 35px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.3);
+            padding: 20px 25px 25px 25px;
+        }
+
+        .game-panel {
+            background: #c0a36b;
+            border-radius: 24px;
+            padding: 15px;
+            box-shadow: inset 0 0 8px #a57c4a55, 0 8px 18px rgba(0,0,0,0.3);
+        }
+
+        canvas {
+            display: block;
+            margin: 0 auto;
+            border-radius: 20px;
+            box-shadow: 0 0 0 4px #f7d99e, 0 10px 25px rgba(0,0,0,0.4);
+            cursor: crosshair;
+        }
+
+        .info-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 18px;
+            margin-bottom: 12px;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .stats {
+            background: #2f5a3ab3;
+            backdrop-filter: blur(6px);
+            padding: 6px 20px;
+            border-radius: 40px;
+            color: #fff3bf;
+            font-weight: bold;
+            font-size: 22px;
+            font-family: monospace;
+            box-shadow: inset 0 1px 3px #00000044, 0 3px 0 #5f6b3e;
+        }
+
+        .stats span {
+            color: #ffef9e;
+            margin-right: 8px;
+            font-size: 18px;
+        }
+
+        .tower-panel {
+            background: #2d3427cc;
+            backdrop-filter: blur(8px);
+            border-radius: 60px;
+            padding: 8px 20px;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .tower-btn {
+            border: none;
+            font-size: 18px;
+            font-weight: bold;
+            padding: 6px 16px;
+            border-radius: 40px;
+            cursor: pointer;
+            font-family: monospace;
+            transition: 0.1s linear;
+            box-shadow: 0 5px 0 #5a4a32;
+            color: #2c2b1f;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .tower-btn.fire {
+            background: #f5bc70;
+            box-shadow: 0 5px 0 #8b6946;
+        }
+        .tower-btn.ice {
+            background: #70b5f5;
+            box-shadow: 0 5px 0 #3e6a8f;
+            color: #1e2f3a;
+        }
+        .tower-btn.boomerang {
+            background: #8bc34a;
+            box-shadow: 0 5px 0 #4c6e2c;
+            color: #1f3a1a;
+        }
+        .tower-btn.selected {
+            box-shadow: 0 0 0 2px #ffdd88, 0 5px 0 #a07e56;
+            transform: scale(0.98);
+        }
+
+        .control-buttons {
+            display: flex;
+            gap: 15px;
+        }
+
+        button {
+            background: #3a4232;
+            border: none;
+            font-size: 18px;
+            padding: 6px 20px;
+            border-radius: 36px;
+            color: #f0e6b2;
+            cursor: pointer;
+            font-weight: bold;
+            box-shadow: 0 4px 0 #1f2a18;
+            transition: 0.07s linear;
+        }
+
+        button:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #1f2a18;
+        }
+
+        .status {
+            background: #000000aa;
+            backdrop-filter: blur(3px);
+            padding: 5px 20px;
+            border-radius: 28px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #ffeaac;
+        }
+
+        @media (max-width: 700px) {
+            .tower-btn {
+                font-size: 14px;
+                padding: 4px 10px;
+            }
+            .stats {
+                font-size: 18px;
+            }
+            .game-container {
+                padding: 12px;
+            }
+        }
+
+        footer {
+            font-size: 11px;
+            text-align: center;
+            margin-top: 15px;
+            color: #2b2b1a;
+            background: #fff2c980;
+            border-radius: 40px;
+            padding: 4px;
+        }
+    </style>
+</head>
+<body>
+<div>
+    <div class="game-container">
+        <div class="game-panel">
+            <canvas id="gameCanvas" width="800" height="600"></canvas>
+            <div class="info-bar">
+                <div class="stats"><span>🌻 生命</span> <span id="livesCount">10</span></div>
+                <div class="stats"><span>💰 阳光</span> <span id="sunAmount">150</span></div>
+                <div class="stats"><span>🐾 波次</span> <span id="waveCount">1</span></div>
+            </div>
+            <div class="tower-panel">
+                <button id="fireTowerBtn" class="tower-btn fire">🔥 火焰 50</button>
+                <button id="iceTowerBtn" class="tower-btn ice">❄️ 寒冰 80</button>
+                <button id="boomerangTowerBtn" class="tower-btn boomerang">🪃 回旋镖 60</button>
+                <div class="control-buttons">
+                    <button id="startWaveBtn">▶ 开始下一波</button>
+                    <button id="resetBtn">🔄 重来</button>
+                </div>
+            </div>
+            <div style="text-align: center; margin-top: 12px;">
+                <div id="gameStatus" class="status">💰 阳光紧缩版！怪物奖励大幅降低，谨慎布防</div>
+            </div>
+            <footer>👹 精英每3波出现 | 阳光获取量削弱约60% | 策略搭配至关重要</footer>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function(){
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        const COLS = 20;
+        const ROWS = 15;
+        const CELL_W = canvas.width / COLS;
+        const CELL_H = canvas.height / ROWS;
+        
+        // ----- S 形怪物路径 -----
+        const giantSunflowerTopLeft = {x: 17, y: 11};
+        const endWaypoint = {x: 16, y: 12};
+        const waypoints = [
+            {x:0, y:7}, {x:1, y:7}, {x:2, y:7}, {x:3, y:7}, {x:4, y:7},
+            {x:5, y:7}, {x:6, y:7}, {x:7, y:7}, 
+            {x:7, y:8}, {x:7, y:9}, {x:8, y:9}, {x:9, y:9}, {x:10, y:9},
+            {x:11, y:9}, {x:12, y:9}, {x:12, y:8}, {x:12, y:7},
+            {x:13, y:7}, {x:14, y:7}, {x:15, y:7}, {x:16, y:7},
+            {x:16, y:8}, {x:16, y:9}, {x:16, y:10}, {x:15, y:10}, {x:14, y:10},
+            {x:13, y:10}, {x:12, y:10}, {x:11, y:10},
+            {x:11, y:11}, {x:12, y:11}, {x:13, y:11}, {x:14, y:11}, {x:15, y:11},
+            {x:16, y:11}, endWaypoint
+        ];
+        const pathMap = new Map();
+        waypoints.forEach((wp, idx) => { pathMap.set(`${wp.x},${wp.y}`, idx); });
+        
+        function isInsideGiantSunflower(col, row) {
+            return (col >= giantSunflowerTopLeft.x && col < giantSunflowerTopLeft.x+3 &&
+                    row >= giantSunflowerTopLeft.y && row < giantSunflowerTopLeft.y+3);
+        }
+        
+        function isOceanArea(col, row) {
+            if(isInsideGiantSunflower(col, row)) return false;
+            if (row >= 4 && row <= 9 && col >= 0 && col <= 5) {
+                if(!pathMap.has(`${col},${row}`)) return true;
+            }
+            if (row >= 6 && row <= 11 && col >= 10 && col <= 17) {
+                if(!pathMap.has(`${col},${row}`)) return true;
+            }
+            if (row >= 12 && row <= 13 && col >= 2 && col <= 6) return true;
+            return false;
+        }
+        
+        // 游戏状态
+        let lives = 10;
+        let sun = 150;
+        let wave = 1;
+        let enemies = [];
+        let towers = [];
+        let bullets = [];
+        let boomerangs = [];
+        let waveActive = false;
+        let gameOverFlag = false;
+        let frameRequest = null;
+        
+        let sunflowerStickOutTongue = false;
+        let tongueTimer = null;
+        
+        const TOWER_FIRE_DELAY_FRAMES = 22;
+        let towerCooldownFrames = new Map();
+        let nextTowerId = 1;
+        let selectedTowerType = 'fire';
+        
+        // 装饰物
+        const coconutTrees = [
+            {x: 2, y: 2}, {x: 15, y: 1}, {x: 8, y: 0}, {x: 12, y: 3}, 
+            {x: 1, y: 12}, {x: 5, y: 13}, {x: 10, y: 14}, {x: 4, y: 8}
+        ];
+        const bushes = [
+            {x: 4, y: 4}, {x: 14, y: 2}, {x: 9, y: 12}, {x: 3, y: 9}, 
+            {x: 7, y: 5}, {x: 7, y: 10}, {x: 11, y: 1}, {x: 0, y: 4}
+        ];
+        
+        const livesSpan = document.getElementById('livesCount');
+        const sunSpan = document.getElementById('sunAmount');
+        const waveSpan = document.getElementById('waveCount');
+        const gameStatusDiv = document.getElementById('gameStatus');
+        
+        function updateUI() {
+            livesSpan.innerText = lives;
+            sunSpan.innerText = Math.floor(sun);
+            waveSpan.innerText = wave;
+        }
+        
+        function makeSunflowerStickTongue() {
+            if(sunflowerStickOutTongue) if(tongueTimer) clearTimeout(tongueTimer);
+            sunflowerStickOutTongue = true;
+            if(tongueTimer) clearTimeout(tongueTimer);
+            tongueTimer = setTimeout(() => { sunflowerStickOutTongue = false; draw(); }, 700);
+            draw();
+        }
+        
+        function canBuildTower(col, row) {
+            if(col < 0 || col >= COLS || row < 0 || row >= ROWS) return false;
+            if(pathMap.has(`${col},${row}`)) return false;
+            if(isInsideGiantSunflower(col, row)) return false;
+            if(isOceanArea(col, row)) return false;
+            return !towers.some(t => t.col === col && t.row === row);
+        }
+        
+        function buildTower(col, row) {
+            if(!canBuildTower(col, row)) {
+                let reason = "";
+                if(isInsideGiantSunflower(col, row)) reason = "🌻 巨型向日葵区域不能建造！";
+                else if(isOceanArea(col, row)) reason = "🌊 海洋区域不能建造！";
+                else if(pathMap.has(`${col},${row}`)) reason = "🐍 路径上不能建造";
+                else reason = "❌ 无法建造";
+                gameStatusDiv.innerText = reason;
+                setTimeout(() => {
+                    if(!waveActive && !gameOverFlag) gameStatusDiv.innerText = '🏝️ 点击沙滩建造炮台';
+                    else if(waveActive) gameStatusDiv.innerText = '⚔️ 战斗中继续建造！';
+                }, 1500);
+                return false;
+            }
+            let cost = 0;
+            let towerType = selectedTowerType;
+            if(towerType === 'fire') cost = 50;
+            else if(towerType === 'ice') cost = 80;
+            else if(towerType === 'boomerang') cost = 60;
+            
+            if(sun >= cost) {
+                sun -= cost;
+                const newId = nextTowerId++;
+                let newTower = {
+                    id: newId,
+                    col: col,
+                    row: row,
+                    type: towerType,
+                    range: (towerType === 'boomerang') ? 170 : 150,
+                    damage: (towerType === 'fire') ? 28 : (towerType === 'ice') ? 18 : 7,
+                    angle: 0,
+                    slowFactor: (towerType === 'ice') ? 0.55 : 1.0,
+                };
+                if(towerType === 'boomerang') {
+                    newTower.maxHits = 5;
+                }
+                towers.push(newTower);
+                towerCooldownFrames.set(newId, 0);
+                updateUI();
+                let emoji = towerType === 'fire' ? '🔥' : (towerType === 'ice' ? '❄️' : '🪃');
+                let name = towerType === 'fire' ? '火焰豌豆' : (towerType === 'ice' ? '寒冰豌豆' : '回旋镖射手');
+                gameStatusDiv.innerText = `${emoji} ${name} 已建造！ 剩余阳光: ${Math.floor(sun)}`;
+                setTimeout(() => {
+                    if(!waveActive && !gameOverFlag) gameStatusDiv.innerText = '继续建造，炮台会自动攻击';
+                    else if(waveActive) gameStatusDiv.innerText = `${emoji} 炮台正在攻击！`;
+                }, 1000);
+                return true;
+            } else {
+                gameStatusDiv.innerText = `☀️ 阳光不足！需要${cost}阳光 (当前${Math.floor(sun)})`;
+                return false;
+            }
+        }
+        
+        // 生成一波敌人 (阳光奖励大幅削弱)
+        function startWave() {
+            if(gameOverFlag) { gameStatusDiv.innerText = '游戏结束，请按重来'; return; }
+            if(waveActive) { gameStatusDiv.innerText = '已有怪物在场，请先清理！'; return; }
+            if(lives <= 0) return;
+            waveActive = true;
+            // 基础怪物数量随波次上升
+            let enemyCount = Math.min(3 + Math.floor(wave / 2), 12);
+            // 基础血量提升3倍 (全局高难度)
+            let baseHp = (32 + wave * 6) * 3;
+            // 阳光奖励大幅削弱: 原 baseReward = 22 + wave * 3 → 改为 8 + wave * 1.2，向下取整，且后续随机奖励也降低
+            let baseReward = Math.max(5, Math.floor(8 + wave * 1.2));
+            
+            // 判断是否出现精英巨怪 (每3波出现一次)
+            let isEliteWave = (wave % 3 === 0);
+            let eliteSpawned = false;
+            
+            gameStatusDiv.innerText = `💸 紧缩经济 第${wave}波 | 怪物血量x3 ${isEliteWave ? '⚠️ 精英巨怪即将登场 ⚠️' : ''}`;
+            
+            for(let i = 0; i < enemyCount; i++) {
+                setTimeout(() => {
+                    if(gameOverFlag || lives <= 0) return;
+                    const startWP = waypoints[0];
+                    const startPixelX = startWP.x * CELL_W + CELL_W/2;
+                    const startPixelY = startWP.y * CELL_H + CELL_H/2;
+                    let extraHp = Math.random() * 18 * 3;
+                    let enemyHp = Math.floor(baseHp + extraHp);
+                    let isElite = false;
+                    if(isEliteWave && !eliteSpawned && i === enemyCount - 1) {
+                        isElite = true;
+                        eliteSpawned = true;
+                        enemyHp = Math.floor(baseHp * 10);
+                        gameStatusDiv.innerText = `👹 独眼巨怪出现了！ 血量×10，但奖励不高 💀`;
+                    }
+                    // 精英怪奖励也比原来大幅削弱: 原来 baseReward*5 → 改为 baseReward*1.8 且不超过 60
+                    let rewardAmount = isElite ? Math.min(60, Math.floor(baseReward * 1.8)) : Math.floor(baseReward + Math.random() * 4);
+                    rewardAmount = Math.max(2, rewardAmount);
+                    enemies.push({
+                        id: Math.random(),
+                        x: startWP.x,
+                        y: startWP.y,
+                        pixelX: startPixelX,
+                        pixelY: startPixelY,
+                        hp: enemyHp,
+                        maxHp: enemyHp,
+                        waypointIndex: 1,
+                        reward: rewardAmount,
+                        slowRemaining: 0,
+                        speedMulti: 1.0,
+                        isElite: isElite
+                    });
+                }, i * 420);
+            }
+            
+            let checkInterval = setInterval(() => {
+                if(!waveActive && enemies.length === 0) {
+                    clearInterval(checkInterval);
+                    if(!gameOverFlag && lives > 0) {
+                        makeSunflowerStickTongue();
+                        wave++;
+                        updateUI();
+                        gameStatusDiv.innerText = `🎉 第${wave-1}波胜利！ 阳光积攒不易，谨慎强化`;
+                        waveActive = false;
+                    }
+                } else if(waveActive && enemies.length === 0) {
+                    waveActive = false;
+                    if(lives > 0 && !gameOverFlag) {
+                        makeSunflowerStickTongue();
+                        wave++;
+                        updateUI();
+                        gameStatusDiv.innerText = `🎉 第${wave-1}波胜利！ 下一波将至`;
+                    }
+                }
+                if(gameOverFlag) clearInterval(checkInterval);
+            }, 500);
+        }
+        
+        function updateEnemies() {
+            for(let i = 0; i < enemies.length; i++) {
+                const e = enemies[i];
+                if(e.slowRemaining > 0) { e.slowRemaining--; if(e.slowRemaining <= 0) e.speedMulti = 1.0; }
+                else e.speedMulti = 1.0;
+                const currentSpeed = 2.1 * e.speedMulti;
+                if(e.waypointIndex >= waypoints.length) {
+                    lives--; updateUI(); enemies.splice(i,1); i--;
+                    gameStatusDiv.innerText = `🌻 向日葵被咬了！生命-1，剩余${lives}`;
+                    if(lives <= 0) { gameOver(true); return; }
+                    continue;
+                }
+                const targetWP = waypoints[e.waypointIndex];
+                const targetPixelX = targetWP.x * CELL_W + CELL_W/2;
+                const targetPixelY = targetWP.y * CELL_H + CELL_H/2;
+                let currentX = (e.pixelX !== undefined) ? e.pixelX : e.x * CELL_W + CELL_W/2;
+                let currentY = (e.pixelY !== undefined) ? e.pixelY : e.y * CELL_H + CELL_H/2;
+                const dx = targetPixelX - currentX;
+                const dy = targetPixelY - currentY;
+                const distance = Math.hypot(dx, dy);
+                if(distance < currentSpeed) {
+                    e.x = targetWP.x; e.y = targetWP.y;
+                    e.pixelX = targetPixelX; e.pixelY = targetPixelY;
+                    e.waypointIndex++;
+                } else {
+                    const stepX = (dx / distance) * currentSpeed;
+                    const stepY = (dy / distance) * currentSpeed;
+                    e.pixelX = currentX + stepX;
+                    e.pixelY = currentY + stepY;
+                    const newGridX = Math.floor(e.pixelX / CELL_W);
+                    const newGridY = Math.floor(e.pixelY / CELL_H);
+                    if(newGridX >=0 && newGridX < COLS && newGridY >=0 && newGridY < ROWS) {
+                        e.x = newGridX; e.y = newGridY;
+                    }
+                }
+            }
+        }
+        
+        // 回旋镖逻辑 (无阳光奖励改动，仅伤害)
+        function updateBoomerangs() {
+            for(let i=0; i<boomerangs.length; i++) {
+                const b = boomerangs[i];
+                if(b.hitCount >= b.maxHits) {
+                    boomerangs.splice(i,1); i--; continue;
+                }
+                if(b.currentTargetIndex < 0 || b.currentTargetIndex >= b.waypointsList.length) {
+                    boomerangs.splice(i,1); i--; continue;
+                }
+                const targetWp = b.waypointsList[b.currentTargetIndex];
+                const targetX = targetWp.x * CELL_W + CELL_W/2;
+                const targetY = targetWp.y * CELL_H + CELL_H/2;
+                const dx = targetX - b.x;
+                const dy = targetY - b.y;
+                const dist = Math.hypot(dx, dy);
+                const speed = 4.8;
+                if(dist < speed) {
+                    const gridX = targetWp.x;
+                    const gridY = targetWp.y;
+                    for(let ei=0; ei<enemies.length; ei++) {
+                        const e = enemies[ei];
+                        const enemyGridX = Math.floor(e.pixelX / CELL_W);
+                        const enemyGridY = Math.floor(e.pixelY / CELL_H);
+                        if(enemyGridX === gridX && enemyGridY === gridY && e.hp > 0) {
+                            e.hp -= b.damage;
+                            b.hitCount++;
+                            if(!b.hasHit && b.direction === 1) {
+                                b.hasHit = true;
+                                const currentIdxInOriginal = waypoints.findIndex(wp => wp.x === targetWp.x && wp.y === targetWp.y);
+                                if(currentIdxInOriginal !== -1) {
+                                    const reversedPath = [];
+                                    for(let rev = currentIdxInOriginal; rev >= 0; rev--) {
+                                        reversedPath.push(waypoints[rev]);
+                                    }
+                                    if(reversedPath.length > 0) {
+                                        b.waypointsList = reversedPath;
+                                        b.currentTargetIndex = 0;
+                                        b.direction = 1;
+                                    }
+                                }
+                            }
+                            if(e.hp <= 0) {
+                                const reward = e.reward;
+                                sun += reward;
+                                enemies.splice(ei,1);
+                                updateUI();
+                                gameStatusDiv.innerText = `🪃 回旋镖${e.isElite ? '击溃巨怪' : '击倒怪物'}！ +${reward} 阳光`;
+                                ei--;
+                            }
+                            break;
+                        }
+                    }
+                    b.currentTargetIndex += b.direction;
+                } else {
+                    const stepX = (dx / dist) * speed;
+                    const stepY = (dy / dist) * speed;
+                    b.x += stepX;
+                    b.y += stepY;
+                }
+            }
+        }
+        
+        function updateTowersAndProjectiles() {
+            for(let t of towers) {
+                let cd = towerCooldownFrames.get(t.id) || 0;
+                if(cd > 0) towerCooldownFrames.set(t.id, cd-1);
+            }
+            for(let t of towers) {
+                const towerCenterX = t.col * CELL_W + CELL_W/2;
+                const towerCenterY = t.row * CELL_H + CELL_H/2;
+                let closestEnemy = null;
+                let minDist = Infinity;
+                for(let i=0; i<enemies.length; i++) {
+                    const e = enemies[i];
+                    const enemyX = e.pixelX !== undefined ? e.pixelX : e.x * CELL_W + CELL_W/2;
+                    const enemyY = e.pixelY !== undefined ? e.pixelY : e.y * CELL_H + CELL_H/2;
+                    const dist = Math.hypot(towerCenterX - enemyX, towerCenterY - enemyY);
+                    if(dist < t.range && dist < minDist) {
+                        minDist = dist;
+                        closestEnemy = e;
+                    }
+                }
+                if(closestEnemy) {
+                    const enemyX = closestEnemy.pixelX !== undefined ? closestEnemy.pixelX : closestEnemy.x * CELL_W + CELL_W/2;
+                    const enemyY = closestEnemy.pixelY !== undefined ? closestEnemy.pixelY : closestEnemy.y * CELL_H + CELL_H/2;
+                    const dx = enemyX - towerCenterX;
+                    const dy = enemyY - towerCenterY;
+                    t.angle = Math.atan2(dy, dx);
+                    let cd = towerCooldownFrames.get(t.id) || 0;
+                    if(cd === 0) {
+                        if(t.type !== 'boomerang') {
+                            bullets.push({
+                                id: Math.random(),
+                                x: towerCenterX, y: towerCenterY,
+                                target: closestEnemy,
+                                damage: t.damage,
+                                type: t.type,
+                                slowFactor: t.slowFactor,
+                                speed: 8.0,
+                                trailPositions: [{x: towerCenterX, y: towerCenterY}]
+                            });
+                        } else {
+                            const targetEnemy = closestEnemy;
+                            const startIdx = targetEnemy.waypointIndex;
+                            if(startIdx < waypoints.length) {
+                                const forwardPath = waypoints.slice(startIdx);
+                                if(forwardPath.length > 0) {
+                                    boomerangs.push({
+                                        id: Math.random(),
+                                        x: towerCenterX, y: towerCenterY,
+                                        waypointsList: forwardPath,
+                                        currentTargetIndex: 0,
+                                        hitCount: 0,
+                                        maxHits: 5,
+                                        damage: t.damage,
+                                        direction: 1,
+                                        towerId: t.id,
+                                        hasHit: false
+                                    });
+                                }
+                            }
+                        }
+                        towerCooldownFrames.set(t.id, TOWER_FIRE_DELAY_FRAMES);
+                    }
+                } else {
+                    if(t.type !== 'boomerang') t.angle = 0;
+                }
+            }
+            
+            for(let i=0; i<bullets.length; i++) {
+                const b = bullets[i];
+                let targetExists = enemies.includes(b.target);
+                if(!targetExists) { bullets.splice(i,1); i--; continue; }
+                const targetX = b.target.pixelX !== undefined ? b.target.pixelX : b.target.x * CELL_W + CELL_W/2;
+                const targetY = b.target.pixelY !== undefined ? b.target.pixelY : b.target.y * CELL_H + CELL_H/2;
+                const dx = targetX - b.x, dy = targetY - b.y;
+                const dist = Math.hypot(dx, dy);
+                if(dist < b.speed) {
+                    b.target.hp -= b.damage;
+                    if(b.type === 'ice' && b.target.hp > 0) {
+                        b.target.speedMulti = b.slowFactor;
+                        b.target.slowRemaining = 45;
+                    }
+                    if(b.target.hp <= 0) {
+                        const idx = enemies.indexOf(b.target);
+                        if(idx !== -1) {
+                            sun += b.target.reward;
+                            enemies.splice(idx,1);
+                            updateUI();
+                            gameStatusDiv.innerText = `💥 ${b.type === 'fire' ? '火焰爆裂' : '寒冰碎裂'}${b.target.isElite ? ' 击败巨怪！' : ''}！ +${b.target.reward} 阳光`;
+                        }
+                    }
+                    bullets.splice(i,1); i--;
+                } else {
+                    const stepX = (dx / dist) * b.speed;
+                    const stepY = (dy / dist) * b.speed;
+                    b.x += stepX; b.y += stepY;
+                    if(!b.trailPositions) b.trailPositions = [];
+                    b.trailPositions.unshift({x: b.x, y: b.y});
+                    if(b.trailPositions.length > 8) b.trailPositions.pop();
+                }
+            }
+            updateBoomerangs();
+        }
+        
+        function gameOver(isLose) {
+            if(gameOverFlag) return;
+            gameOverFlag = true;
+            waveActive = false;
+            gameStatusDiv.innerText = isLose ? '💀 阳光紧缩模式下败北... 向日葵被摧毁 💀 点击重来' : '✨ 奇迹胜利! ✨';
+            if(frameRequest) cancelAnimationFrame(frameRequest);
+            frameRequest = null;
+            draw();
+        }
+        
+        function resetGame() {
+            lives = 10; sun = 150; wave = 1; enemies = []; towers = []; bullets = []; boomerangs = [];
+            towerCooldownFrames.clear(); nextTowerId = 1; waveActive = false; gameOverFlag = false;
+            if(tongueTimer) clearTimeout(tongueTimer);
+            sunflowerStickOutTongue = false;
+            updateUI();
+            gameStatusDiv.innerText = '🔄 重置！阳光获取大幅减少，请谨慎规划炮塔';
+            if(frameRequest) cancelAnimationFrame(frameRequest);
+            startGameLoop();
+            draw();
+        }
+        
+        function nextWave() {
+            if(gameOverFlag) { resetGame(); return; }
+            if(!waveActive && enemies.length === 0 && lives > 0) startWave();
+            else if(waveActive) gameStatusDiv.innerText = '怪物正在前进，先击败它们';
+            else if(enemies.length > 0) gameStatusDiv.innerText = '还有剩余怪物';
+            else startWave();
+        }
+        
+        // 绘图函数（与之前相同，省略细节保持简洁，因代码长度限制这里保留完整视觉）
+        function drawBackground() { 
+            const gradSky = ctx.createLinearGradient(0, 0, 0, canvas.height*0.6);
+            gradSky.addColorStop(0, '#87CEEB'); gradSky.addColorStop(1, '#b0e0ff');
+            ctx.fillStyle = gradSky;
+            ctx.fillRect(0, 0, canvas.width, canvas.height*0.65);
+            ctx.fillStyle = '#3fa7d0';
+            ctx.fillRect(0, canvas.height*0.55, canvas.width, canvas.height*0.2);
+            for(let i=0;i<60;i++) {
+                ctx.beginPath();
+                ctx.moveTo(i*20, canvas.height*0.62);
+                ctx.quadraticCurveTo(i*20+10, canvas.height*0.66, i*20+20, canvas.height*0.62);
+                ctx.fill();
+            }
+            ctx.fillStyle = '#F4E2b0';
+            ctx.fillRect(0, canvas.height*0.7, canvas.width, canvas.height*0.3);
+            for(let i=0;i<300;i++) {
+                ctx.beginPath();
+                ctx.arc(Math.random()*canvas.width, canvas.height*0.7+Math.random()*100, Math.random()*2+1, 0, Math.PI*2);
+                ctx.fill();
+            }
+            for(let row=0; row<ROWS; row++) {
+                for(let col=0; col<COLS; col++) {
+                    if(isOceanArea(col, row) && !pathMap.has(`${col},${row}`)) {
+                        ctx.fillStyle = '#3a9bd5aa';
+                        ctx.fillRect(col*CELL_W, row*CELL_H, CELL_W-1, CELL_H-1);
+                        ctx.fillStyle = '#ffffffb3';
+                        ctx.font = `${CELL_W*0.55}px monospace`;
+                        ctx.fillText("🌊", col*CELL_W+12, row*CELL_H+28);
+                    }
+                }
+            }
+            ctx.fillStyle = '#fff9e8';
+            ctx.shadowBlur = 8;
+            ctx.beginPath();
+            ctx.ellipse(100, 50, 45, 35, 0, 0, Math.PI*2);
+            ctx.ellipse(140, 40, 50, 38, 0, 0, Math.PI*2);
+            ctx.ellipse(180, 48, 40, 30, 0, 0, Math.PI*2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(620, 70, 55, 40, 0, 0, Math.PI*2);
+            ctx.ellipse(670, 60, 60, 42, 0, 0, Math.PI*2);
+            ctx.ellipse(710, 72, 45, 35, 0, 0, Math.PI*2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+        function drawDecorations() {
+            for(let tree of coconutTrees) {
+                let tx = tree.x * CELL_W, ty = tree.y * CELL_H;
+                ctx.fillStyle = '#8B5A2B';
+                ctx.fillRect(tx+15, ty+10, 10, 30);
+                ctx.fillStyle = '#3c9e2d';
+                ctx.beginPath();
+                ctx.moveTo(tx+12, ty+10); ctx.lineTo(tx+20, ty-8); ctx.lineTo(tx+28, ty+10);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.moveTo(tx+5, ty+5); ctx.lineTo(tx+20, ty-15); ctx.lineTo(tx+35, ty+5);
+                ctx.fill();
+                ctx.fillStyle = '#b87333';
+                ctx.beginPath();
+                ctx.arc(tx+20, ty-5, 5, 0, Math.PI*2);
+                ctx.fill();
+                for(let c=0;c<2;c++) ctx.fillRect(tx+18+c*4, ty-10, 2, 6);
+            }
+            for(let bush of bushes) {
+                let bx = bush.x * CELL_W, by = bush.y * CELL_H;
+                ctx.fillStyle = '#3e8842';
+                ctx.beginPath();
+                ctx.ellipse(bx+20, by+25, 14, 9, 0, 0, Math.PI*2);
+                ctx.fill();
+                ctx.fillStyle = '#5cad42';
+                ctx.beginPath();
+                ctx.ellipse(bx+12, by+22, 10, 8, 0, 0, Math.PI*2);
+                ctx.ellipse(bx+28, by+22, 10, 8, 0, 0, Math.PI*2);
+                ctx.fill();
+            }
+        }
+        
+        function draw() {
+            if(!ctx) return;
+            drawBackground();
+            ctx.strokeStyle = '#cbb574';
+            ctx.lineWidth = 1;
+            for(let i=0;i<=COLS;i++){ ctx.beginPath(); ctx.moveTo(i*CELL_W,0); ctx.lineTo(i*CELL_W,canvas.height); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0,i*CELL_H); ctx.lineTo(canvas.width,i*CELL_H); ctx.stroke();}
+            for(let wp of waypoints) {
+                ctx.fillStyle = '#ebd5a8';
+                ctx.fillRect(wp.x*CELL_W, wp.y*CELL_H, CELL_W-1, CELL_H-1);
+                ctx.fillStyle = '#dbb87a';
+                ctx.fillRect(wp.x*CELL_W+5, wp.y*CELL_H+5, CELL_W-11, CELL_H-11);
+            }
+            drawDecorations();
+            const sx = giantSunflowerTopLeft.x * CELL_W, sy = giantSunflowerTopLeft.y * CELL_H;
+            const tw = CELL_W*3, th = CELL_H*3;
+            ctx.fillStyle = '#7c5e3a';
+            ctx.fillRect(sx+tw*0.25, sy+th*0.75, tw*0.5, th*0.12);
+            for(let ang=0; ang<16; ang++) {
+                let rad = ang * Math.PI*2/16;
+                let px = sx+tw/2 + Math.cos(rad)*tw*0.35;
+                let py = sy+th/2 + Math.sin(rad)*th*0.35 - 8;
+                ctx.beginPath();
+                ctx.ellipse(px, py, tw*0.12, th*0.14, rad, 0, Math.PI*2);
+                ctx.fillStyle = '#ffd966';
+                ctx.fill();
+            }
+            ctx.fillStyle = '#ffb347';
+            ctx.beginPath();
+            ctx.arc(sx+tw/2, sy+th/2-5, tw*0.22, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = '#6b3e1a';
+            ctx.fillRect(sx+tw*0.45, sy+th*0.55, tw*0.1, th*0.2);
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(sx+tw*0.35, sy+th*0.4, tw*0.07, 0, Math.PI*2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(sx+tw*0.65, sy+th*0.4, tw*0.07, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = '#2c2c2c';
+            ctx.beginPath();
+            ctx.arc(sx+tw*0.35, sy+th*0.4, tw*0.04, 0, Math.PI*2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(sx+tw*0.65, sy+th*0.4, tw*0.04, 0, Math.PI*2);
+            ctx.fill();
+            if(sunflowerStickOutTongue) {
+                ctx.fillStyle = '#ff6b6b';
+                ctx.beginPath();
+                ctx.moveTo(sx+tw*0.5, sy+th*0.58);
+                ctx.quadraticCurveTo(sx+tw*0.7, sy+th*0.78, sx+tw*0.6, sy+th*0.9);
+                ctx.quadraticCurveTo(sx+tw*0.45, sy+th*0.8, sx+tw*0.5, sy+th*0.65);
+                ctx.fill();
+                ctx.fillStyle = '#ffaaaa';
+                ctx.beginPath();
+                ctx.arc(sx+tw*0.6, sy+th*0.85, tw*0.07, 0, Math.PI*2);
+                ctx.fill();
+            }
+            ctx.font = `bold ${Math.floor(th*0.5)}px monospace`;
+            ctx.fillStyle = '#fff3b0';
+            ctx.fillText("🌻", sx+tw*0.3, sy+th*0.65);
+            
+            for(let t of towers) {
+                let tx = t.col * CELL_W, ty = t.row * CELL_H;
+                const cx = tx+CELL_W/2, cy = ty+CELL_H/2;
+                if(t.type === 'fire') {
+                    ctx.fillStyle = '#e05a2a';
+                    ctx.beginPath(); ctx.ellipse(cx, cy, 14, 16, 0, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = '#c03f1a';
+                    ctx.beginPath(); ctx.ellipse(cx-4, cy-4, 4, 5, 0, 0, Math.PI*2); ctx.fill();
+                } else if(t.type === 'ice') {
+                    ctx.fillStyle = '#4aa5d8';
+                    ctx.beginPath(); ctx.ellipse(cx, cy, 14, 16, 0, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = '#2c6c8f';
+                    ctx.beginPath(); ctx.ellipse(cx-4, cy-4, 4, 5, 0, 0, Math.PI*2); ctx.fill();
+                } else {
+                    ctx.fillStyle = '#8bc34a';
+                    ctx.beginPath(); ctx.ellipse(cx, cy, 14, 16, 0, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = '#5a8f2c';
+                    ctx.beginPath(); ctx.ellipse(cx-4, cy-4, 4, 5, 0, 0, Math.PI*2); ctx.fill();
+                }
+                const angle = t.angle !== undefined ? t.angle : 0;
+                const barrelX = cx + Math.cos(angle) * 12;
+                const barrelY = cy + Math.sin(angle) * 12;
+                ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(barrelX, barrelY);
+                ctx.lineWidth = 8;
+                ctx.strokeStyle = t.type === 'fire' ? '#ff8c42' : (t.type === 'ice' ? '#7bc4f0' : '#b3ff66');
+                ctx.stroke();
+                ctx.lineWidth = 1;
+                ctx.fillStyle = t.type === 'fire' ? '#ffaa66' : (t.type === 'ice' ? '#c8f0ff' : '#d4ff99');
+                ctx.beginPath(); ctx.ellipse(cx+6, cy-2, 5, 6, angle, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = t.type === 'fire' ? '#ff6a2e' : (t.type === 'ice' ? '#8acfe6' : '#b0e05a');
+                ctx.beginPath(); ctx.arc(cx-5, cy+5, 3, 0, Math.PI*2); ctx.fill();
+            }
+            
+            for(let b of bullets) {
+                if(b.trailPositions) {
+                    for(let idx=0; idx<b.trailPositions.length; idx++) {
+                        const pos = b.trailPositions[idx];
+                        const alpha = 1 - idx/b.trailPositions.length * 0.6;
+                        ctx.beginPath(); ctx.arc(pos.x, pos.y, 5-idx*0.5, 0, Math.PI*2);
+                        ctx.fillStyle = `rgba(${b.type==='fire'?255:80}, ${b.type==='fire'?80:200}, 20, ${alpha*0.9})`;
+                        ctx.fill();
+                    }
+                }
+                ctx.beginPath(); ctx.arc(b.x, b.y, 8, 0, Math.PI*2);
+                ctx.fillStyle = b.type === 'fire' ? '#ff5e1a' : '#6fd6ff';
+                ctx.fill();
+                ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, Math.PI*2);
+                ctx.fillStyle = b.type === 'fire' ? '#ffb347' : '#c0ffff';
+                ctx.fill();
+            }
+            for(let b of boomerangs) {
+                ctx.beginPath(); ctx.arc(b.x, b.y, 10, 0, Math.PI*2);
+                ctx.fillStyle = '#c8e06e';
+                ctx.fill();
+                ctx.beginPath(); ctx.moveTo(b.x-8, b.y-3); ctx.lineTo(b.x, b.y-8); ctx.lineTo(b.x+8, b.y-3); ctx.fillStyle = '#9acd32';
+                ctx.fill();
+                ctx.fillStyle = '#6b8e23';
+                ctx.font = 'bold 12px monospace';
+                ctx.fillText("🪃", b.x-5, b.y-2);
+            }
+            
+            for(let e of enemies) {
+                let ex = (e.pixelX !== undefined) ? e.pixelX - CELL_W/2 : e.x * CELL_W;
+                let ey = (e.pixelY !== undefined) ? e.pixelY - CELL_H/2 : e.y * CELL_H;
+                let size = e.isElite ? 24 : 14;
+                let offset = (size - 14) / 2;
+                ctx.fillStyle = e.isElite ? '#4a2a1a' : '#8b5a2b';
+                ctx.beginPath();
+                ctx.ellipse(ex+CELL_W/2, ey+CELL_H/2, size, size, 0, 0, Math.PI*2);
+                ctx.fill();
+                ctx.fillStyle = e.isElite ? '#aa6a3a' : '#b86f3a';
+                ctx.fillRect(ex+6-offset, ey+18-offset, 28+offset*2, 12+offset);
+                if(e.isElite) {
+                    ctx.fillStyle = '#ffcc88';
+                    ctx.beginPath();
+                    ctx.arc(ex+CELL_W/2+4, ey+CELL_H/2-4, 9, 0, Math.PI*2);
+                    ctx.fill();
+                    ctx.fillStyle = '#000000';
+                    ctx.beginPath();
+                    ctx.arc(ex+CELL_W/2+4, ey+CELL_H/2-4, 5, 0, Math.PI*2);
+                    ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(ex+CELL_W/2+2, ey+CELL_H/2-6, 2, 0, Math.PI*2);
+                    ctx.fill();
+                    ctx.fillStyle = '#b86f3a';
+                    ctx.fillRect(ex+12, ey+28, 20, 8);
+                } else {
+                    ctx.fillStyle = '#f9b84a';
+                    ctx.beginPath();
+                    ctx.arc(ex+9, ey+15, 5, 0, Math.PI*2);
+                    ctx.fill();
+                    ctx.fillStyle = '#000';
+                    ctx.fillRect(ex+6, ey+14, 3, 3); ctx.fillRect(ex+20, ey+14, 3, 3);
+                }
+                const hpPercent = e.hp / e.maxHp;
+                ctx.fillStyle = '#5a1e0e';
+                ctx.fillRect(ex+5, ey+4, 30, 5);
+                ctx.fillStyle = e.isElite ? '#ff8844' : '#ff5733';
+                ctx.fillRect(ex+5, ey+4, 30 * hpPercent, 5);
+                ctx.fillStyle = '#fff5cf';
+                ctx.font = 'bold 12px monospace';
+                ctx.fillText(`${e.hp}`, ex+12, ey+12);
+                if(e.slowRemaining > 0) {
+                    ctx.fillStyle = '#aaffffcc';
+                    ctx.font = `bold 16px monospace`;
+                    ctx.fillText("❄️", ex+25, ey+8);
+                }
+                if(e.isElite) {
+                    ctx.font = 'bold 20px monospace';
+                    ctx.fillStyle = '#ffaa66';
+                    ctx.fillText("👹", ex+20, ey+5);
+                }
+            }
+            if(waveActive && enemies.length > 0 && !gameOverFlag){
+                ctx.font = 'bold 16px monospace';
+                ctx.fillStyle = '#ffef9e';
+                ctx.fillText(`💸弹幕:${bullets.length} 回旋镖:${boomerangs.length}`, 15, 45);
+                ctx.fillStyle = '#fff1b5';
+                ctx.fillText(`🐍 剩余怪物: ${enemies.length} (阳光紧缩)`, 15, 75);
+            }
+            if(gameOverFlag && lives <= 0) {
+                ctx.globalAlpha = 0.75;
+                ctx.fillStyle = '#261d0f';
+                ctx.fillRect(0,0,canvas.width,canvas.height);
+                ctx.globalAlpha = 1;
+                ctx.font = 'bold 32px monospace';
+                ctx.fillStyle = '#ffae70';
+                ctx.fillText("💀 向日葵枯了 💀", canvas.width/2-180, canvas.height/2);
+                ctx.font = '18px monospace';
+                ctx.fillStyle = '#ddb582';
+                ctx.fillText("点击「重来」继续挑战", canvas.width/2-130, canvas.height/2+70);
+            }
+        }
+        
+        function gameUpdate() {
+            if(gameOverFlag) { draw(); frameRequest = requestAnimationFrame(gameUpdate); return; }
+            if(waveActive && !gameOverFlag) { updateEnemies(); updateTowersAndProjectiles(); if(lives <= 0) gameOver(true); }
+            draw();
+            frameRequest = requestAnimationFrame(gameUpdate);
+        }
+        function startGameLoop() { if(frameRequest) cancelAnimationFrame(frameRequest); frameRequest = requestAnimationFrame(gameUpdate); }
+        function handleCanvasClick(e) {
+            if(gameOverFlag) return;
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width, scaleY = canvas.height / rect.height;
+            let mouseX = (e.clientX - rect.left) * scaleX, mouseY = (e.clientY - rect.top) * scaleY;
+            const col = Math.floor(mouseX / CELL_W), row = Math.floor(mouseY / CELL_H);
+            if(col>=0 && col<COLS && row>=0 && row<ROWS) buildTower(col, row);
+            else gameStatusDiv.innerText = '🏝️ 点击沙滩建造炮台';
+        }
+        
+        document.getElementById('fireTowerBtn').addEventListener('click', () => {
+            selectedTowerType = 'fire';
+            gameStatusDiv.innerText = '🔥 火焰豌豆射手 (50阳光) 高伤克精英，但阳光稀缺';
+            document.getElementById('fireTowerBtn').classList.add('selected');
+            document.getElementById('iceTowerBtn').classList.remove('selected');
+            document.getElementById('boomerangTowerBtn').classList.remove('selected');
+        });
+        document.getElementById('iceTowerBtn').addEventListener('click', () => {
+            selectedTowerType = 'ice';
+            gameStatusDiv.innerText = '❄️ 寒冰豌豆射手 (80阳光) 减速巨怪，昂贵但有效';
+            document.getElementById('iceTowerBtn').classList.add('selected');
+            document.getElementById('fireTowerBtn').classList.remove('selected');
+            document.getElementById('boomerangTowerBtn').classList.remove('selected');
+        });
+        document.getElementById('boomerangTowerBtn').addEventListener('click', () => {
+            selectedTowerType = 'boomerang';
+            gameStatusDiv.innerText = '🪃 回旋镖射手 (60阳光) 多次穿刺，经济实惠';
+            document.getElementById('boomerangTowerBtn').classList.add('selected');
+            document.getElementById('fireTowerBtn').classList.remove('selected');
+            document.getElementById('iceTowerBtn').classList.remove('selected');
+        });
+        document.getElementById('startWaveBtn').addEventListener('click', nextWave);
+        document.getElementById('resetBtn').addEventListener('click', () => resetGame());
+        canvas.addEventListener('click', handleCanvasClick);
+        
+        document.getElementById('fireTowerBtn').classList.add('selected');
+        resetGame();
+        updateUI();
+        startGameLoop();
+    })();
+</script>
+</body>
+</html>

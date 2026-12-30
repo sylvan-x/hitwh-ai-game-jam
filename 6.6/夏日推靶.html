@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>夏日海滩·推至底部得分 | 蓄力推靶对决</title>
+    <style>
+        * {
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: linear-gradient(145deg, #fdd98b 0%, #f7b05e 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', 'Poppins', system-ui, monospace;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .game-container {
+            background: rgba(255, 245, 210, 0.7);
+            backdrop-filter: blur(4px);
+            border-radius: 64px;
+            padding: 20px 25px 30px;
+            box-shadow: 0 20px 35px rgba(0,0,0,0.3), inset 0 1px 3px rgba(255,255,200,0.8);
+            border-bottom: 6px solid #c29b4a;
+        }
+
+        canvas {
+            display: block;
+            margin: 0 auto;
+            border-radius: 48px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            background: #87ceeb;
+            width: 100%;
+            height: auto;
+            aspect-ratio: 900 / 450;
+            cursor: pointer;
+        }
+
+        .score-panel {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 30px;
+            margin-bottom: 18px;
+            padding: 0 10px;
+        }
+
+        .player-card {
+            background: #ffe6b3;
+            border-radius: 60px;
+            padding: 10px 28px;
+            text-align: center;
+            box-shadow: 0 8px 0 #cb7b3c;
+            min-width: 200px;
+        }
+        .player-left { background: #fff0cc; border-bottom: 5px solid #f4a261; }
+        .player-right { background: #fff0cc; border-bottom: 5px solid #f4a261; }
+        .player-name { font-size: 1.4rem; font-weight: bold; color: #7b3f00; }
+        .score { font-size: 3.3rem; font-weight: 800; line-height: 1; color: #d45500; font-family: monospace; }
+        .controls-info {
+            font-size: 0.75rem;
+            background: #f8d99c;
+            padding: 4px 12px;
+            border-radius: 32px;
+            margin-top: 8px;
+            color: #7b3f00;
+        }
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 35px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+        button {
+            background: #ffcd7e;
+            border: none;
+            font-size: 1.2rem;
+            font-weight: bold;
+            padding: 8px 28px;
+            border-radius: 40px;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #aa571f;
+            transition: 0.07s linear;
+        }
+        button:active { transform: translateY(3px); box-shadow: 0 2px 0 #aa571f; }
+        .reset-btn { background: #6abf69; box-shadow: 0 5px 0 #2f6b33; color: white; }
+
+        .status-msg {
+            background: #fffbdf;
+            margin-top: 12px;
+            border-radius: 60px;
+            padding: 8px 22px;
+            font-weight: bold;
+            color: #d4711a;
+            text-align: center;
+            font-size: 0.9rem;
+        }
+        .charge-bar-container {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 300px;
+            background: #fff0c0;
+            border-radius: 40px;
+            padding: 6px 14px;
+            text-align: center;
+            z-index: 20;
+            backdrop-filter: blur(8px);
+            pointer-events: none;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+        .charge-text { font-size: 0.8rem; color: #b45f1b; font-weight: bold; }
+        .charge-bar { height: 14px; background: #ddb582; border-radius: 20px; overflow: hidden; margin-top: 5px; }
+        .charge-fill { width: 0%; height: 100%; background: #ffaa44; transition: width 0.02s linear; }
+        .risk-warning { font-size: 0.7rem; color: #d14700; }
+        footer {
+            font-size: 0.7rem;
+            text-align: center;
+            margin-top: 12px;
+            color: #7b4f1a;
+        }
+        @media (max-width: 700px) {
+            .player-card { padding: 6px 12px; min-width: 150px; }
+            .score { font-size: 2.3rem; }
+        }
+    </style>
+</head>
+<body>
+<div>
+    <div class="game-container">
+        <div class="score-panel">
+            <div class="player-card player-left">
+                <div class="player-name">🏄 蓝方 · 浪人</div>
+                <div class="score" id="leftScore">0</div>
+                <div class="controls-info">🎮 [A]蓄力 | W/S 切换轨道</div>
+            </div>
+            <div class="player-card player-right">
+                <div class="player-name">🍹 红方 · 炎阳</div>
+                <div class="score" id="rightScore">0</div>
+                <div class="controls-info">🎮 [L]蓄力 | O/K 切换轨道</div>
+            </div>
+        </div>
+
+        <canvas id="gameCanvas" width="900" height="450"></canvas>
+
+        <div class="controls">
+            <button id="resetGameBtn" class="reset-btn">🔄 重返海滩</button>
+        </div>
+        <div id="gameStatusMsg" class="status-msg">🌊 水球击中靶子不得分！只有将靶子推入轨道底部（两端）才能得分 🌴</div>
+        <footer>🏆 普通击中推靶 | 黄金靶推更快 | 爆炸震击相邻 | 冰霜减速 | 底部得分立即刷新靶子</footer>
+    </div>
+    <div class="charge-bar-container" id="chargeUI" style="display: none;">
+        <div class="charge-text" id="chargeSideText">⚡ 蓄力中</div>
+        <div class="charge-bar"><div class="charge-fill" id="chargeFill"></div></div>
+        <div class="risk-warning" id="chargeRiskHint"></div>
+    </div>
+</div>
+
+<script>
+    (function(){
+        // ---------- 画布元素 ----------
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const W = 900, H = 450;
+        canvas.width = W;
+        canvas.height = H;
+        
+        // ---------- 轨道参数 ----------
+        const TRACK_COUNT = 3;
+        const TRACK_Y = [140, 240, 340];
+        const LEFT_BOUND = 70;      // 轨道左边界（得分区起点）
+        const RIGHT_BOUND = 830;    // 轨道右边界（得分区起点）
+        const TARGET_RADIUS = 18;
+        const WATER_RADIUS = 9;
+        
+        // 物理常量
+        const DAMPING = 0.985;
+        const MAX_TARGET_SPEED = 12.5;
+        const HIT_PUSH_FACTOR = 0.7;
+        const MIN_CHARGE_TIME = 0.2;      // 秒
+        const MAX_CHARGE_TIME = 1.0;      // 正常最大蓄力
+        const OVERLOAD_START = 1.0;       
+        const MAX_OVERLOAD_TIME = 1.35;    
+        
+        const MIN_WATER_SPEED = 4.8;
+        const MAX_WATER_SPEED = 13.2;
+        
+        // 胜利分数
+        const WIN_SCORE = 7;
+        
+        // ---------- 品质枚举 ----------
+        const QUALITY = { NORMAL: 'normal', GOLD: 'gold', BOMB: 'bomb', ICE: 'ice' };
+        // 注：击中不再得分，但品质依然影响特效和推动力（黄金靶推得更快，这里保留速度影响但无分数）
+        
+        // ---------- 全局状态 ----------
+        let leftScore = 0, rightScore = 0;
+        let gameActive = true;
+        let winner = null;
+        
+        let targets = [];          // 靶子数组
+        let waterBalls = [];       // 水球数组
+        let hitEffects = [];       // 特效
+        
+        // 每个玩家的独立状态
+        let leftState = {
+            charging: false,
+            chargeStartTime: 0,
+            selectedTrack: 1,      // 0,1,2 默认中间轨道
+            side: 'left'
+        };
+        let rightState = {
+            charging: false,
+            chargeStartTime: 0,
+            selectedTrack: 1,
+            side: 'right'
+        };
+        
+        let activeChargingSide = null;
+        let chargeFillDiv = document.getElementById('chargeFill');
+        let chargeSideText = document.getElementById('chargeSideText');
+        let chargeRiskHint = document.getElementById('chargeRiskHint');
+        let chargeUI = document.getElementById('chargeUI');
+        
+        const leftScoreEl = document.getElementById('leftScore');
+        const rightScoreEl = document.getElementById('rightScore');
+        const resetBtn = document.getElementById('resetGameBtn');
+        const statusMsgDiv = document.getElementById('gameStatusMsg');
+        
+        // ---------- 辅助函数 ----------
+        function updateUI() {
+            leftScoreEl.innerText = leftScore;
+            rightScoreEl.innerText = rightScore;
+        }
+        
+        function setGameWinner(winSide) {
+            if(!gameActive) return;
+            gameActive = false;
+            winner = winSide;
+            if(winSide === 'left') {
+                statusMsgDiv.innerHTML = "🏆 蓝方胜利！ 浪花闪耀 🏆 点击重返海滩";
+                statusMsgDiv.style.background = "#ffe0aa";
+                statusMsgDiv.style.color = "#b45100";
+            } else {
+                statusMsgDiv.innerHTML = "🏆 红方胜利！ 炎阳炽热 🏆 点击重返海滩";
+                statusMsgDiv.style.background = "#ffe0aa";
+                statusMsgDiv.style.color = "#b45100";
+            }
+        }
+        
+        function addScore(side, points) {
+            if(!gameActive) return;
+            if(side === 'left') leftScore += points;
+            else rightScore += points;
+            updateUI();
+            if(leftScore >= WIN_SCORE) setGameWinner('left');
+            else if(rightScore >= WIN_SCORE) setGameWinner('right');
+        }
+        
+        // 随机品质
+        function getRandomQuality() {
+            const r = Math.random();
+            if(r < 0.5) return QUALITY.NORMAL;
+            if(r < 0.7) return QUALITY.GOLD;
+            if(r < 0.85) return QUALITY.BOMB;
+            return QUALITY.ICE;
+        }
+        
+        // 重置靶子到轨道中央（重置位置、速度、品质）
+        function resetTarget(trackIdx, keepQualityRandom = true) {
+            const t = targets[trackIdx];
+            t.x = (LEFT_BOUND + RIGHT_BOUND) / 2;
+            let spd = (Math.random() * 2.8 + 1.0) * (Math.random() > 0.5 ? 1 : -1);
+            t.vx = Math.min(MAX_TARGET_SPEED, Math.max(-MAX_TARGET_SPEED, spd));
+            if(Math.abs(t.vx) < 0.7) t.vx = t.vx > 0 ? 1.5 : -1.5;
+            if(keepQualityRandom) t.quality = getRandomQuality();
+            t.x = Math.min(RIGHT_BOUND - TARGET_RADIUS, Math.max(LEFT_BOUND + TARGET_RADIUS, t.x));
+        }
+        
+        function initTracks() {
+            targets = [];
+            for(let i=0; i<TRACK_COUNT; i++) {
+                let quality = getRandomQuality();
+                targets.push({
+                    idx: i,
+                    y: TRACK_Y[i],
+                    x: (LEFT_BOUND + RIGHT_BOUND) / 2,
+                    vx: (Math.random() > 0.5 ? 1.9 : -1.7),
+                    r: TARGET_RADIUS,
+                    quality: quality
+                });
+                let t = targets[i];
+                t.x = Math.min(RIGHT_BOUND - TARGET_RADIUS, Math.max(LEFT_BOUND + TARGET_RADIUS, t.x));
+                if(Math.abs(t.vx) < 0.8) t.vx = t.vx > 0 ? 1.6 : -1.6;
+                t.vx = Math.min(MAX_TARGET_SPEED, Math.max(-MAX_TARGET_SPEED, t.vx));
+            }
+        }
+        
+        function resetGame() {
+            gameActive = true;
+            winner = null;
+            leftScore = 0; rightScore = 0;
+            updateUI();
+            waterBalls = [];
+            hitEffects = [];
+            initTracks();
+            leftState.charging = false; leftState.selectedTrack = 1;
+            rightState.charging = false; rightState.selectedTrack = 1;
+            activeChargingSide = null;
+            chargeUI.style.display = 'none';
+            statusMsgDiv.innerHTML = "🌊 水球击中靶子不得分！只有将靶子推入轨道底部（两端）才能得分 🌴";
+            statusMsgDiv.style.background = "#fffbdf";
+            statusMsgDiv.style.color = "#d4711a";
+        }
+        
+        // 得分逻辑：只有靶子触碰到轨道底部（左边界或右边界）才得分
+        function handleTargetEdgeScore(trackIdx) {
+            const t = targets[trackIdx];
+            let scored = false;
+            let scoringSide = null;
+            if(t.x - TARGET_RADIUS <= LEFT_BOUND) {
+                scoringSide = 'right';
+                scored = true;
+                hitEffects.push({ x: LEFT_BOUND, y: t.y, timer: 12, type: 'edge' });
+            } 
+            else if(t.x + TARGET_RADIUS >= RIGHT_BOUND) {
+                scoringSide = 'left';
+                scored = true;
+                hitEffects.push({ x: RIGHT_BOUND, y: t.y, timer: 12, type: 'edge' });
+            }
+            if(scored && scoringSide && gameActive) {
+                addScore(scoringSide, 1);
+                resetTarget(trackIdx, true);
+                return true;
+            }
+            return false;
+        }
+        
+        // 特殊品质特效（炸弹、冰霜、黄金仅影响特效和推力，无分数）
+        function applyQualityHitEffect(trackIdx, quality, hitPosX, hitPosY) {
+            if(quality === QUALITY.BOMB) {
+                for(let i = -1; i <= 1; i+=2) {
+                    let neighbor = trackIdx + i;
+                    if(neighbor >=0 && neighbor < TRACK_COUNT) {
+                        let neighborTarget = targets[neighbor];
+                        let pushDir = (neighborTarget.x < W/2) ? 1.2 : -1.2;
+                        neighborTarget.vx += pushDir * 1.5;
+                        neighborTarget.vx = Math.min(MAX_TARGET_SPEED, Math.max(-MAX_TARGET_SPEED, neighborTarget.vx));
+                        hitEffects.push({ x: neighborTarget.x, y: neighborTarget.y, timer: 8, type: 'blast' });
+                    }
+                }
+                hitEffects.push({ x: hitPosX, y: hitPosY, timer: 12, type: 'explode' });
+            }
+            else if(quality === QUALITY.ICE) {
+                targets[trackIdx].vx *= 0.55;
+                hitEffects.push({ x: hitPosX, y: hitPosY, timer: 10, type: 'ice' });
+            }
+            else if(quality === QUALITY.GOLD) {
+                // 黄金靶受到额外推力（速度增加更多）
+                targets[trackIdx].vx *= 1.15;
+                targets[trackIdx].vx = Math.min(MAX_TARGET_SPEED, Math.max(-MAX_TARGET_SPEED, targets[trackIdx].vx));
+                hitEffects.push({ x: hitPosX, y: hitPosY, timer: 10, type: 'gold' });
+            }
+        }
+        
+        // 物理更新 (移动、碰撞、得分)
+        function updatePhysics() {
+            if(!gameActive) {
+                for(let i=0;i<waterBalls.length;i++) waterBalls[i].x += waterBalls[i].vx;
+                waterBalls = waterBalls.filter(b => b.x + WATER_RADIUS > 0 && b.x - WATER_RADIUS < W);
+                return;
+            }
+            
+            // 1. 靶子移动
+            for(let i=0; i<TRACK_COUNT; i++) {
+                const t = targets[i];
+                t.x += t.vx;
+                t.vx *= DAMPING;
+                if(Math.abs(t.vx) < 0.12) t.vx = 0;
+                t.vx = Math.min(MAX_TARGET_SPEED, Math.max(-MAX_TARGET_SPEED, t.vx));
+                // 边界钳制并触发得分
+                let oldX = t.x;
+                t.x = Math.min(RIGHT_BOUND - TARGET_RADIUS, Math.max(LEFT_BOUND + TARGET_RADIUS, t.x));
+                if(t.x !== oldX) {
+                    handleTargetEdgeScore(i);
+                } else {
+                    handleTargetEdgeScore(i);
+                }
+            }
+            
+            // 2. 水球移动
+            for(let i=0;i<waterBalls.length;i++) waterBalls[i].x += waterBalls[i].vx;
+            
+            // 3. 水球与靶子碰撞（只产生推力、特效，不增加分数）
+            for(let i=waterBalls.length-1; i>=0; i--) {
+                const ball = waterBalls[i];
+                const track = ball.trackIdx;
+                if(track<0 || track>=TRACK_COUNT) continue;
+                const targetObj = targets[track];
+                const dx = ball.x - targetObj.x;
+                const dy = ball.y - targetObj.y;
+                const dist = Math.hypot(dx, dy);
+                if(dist < WATER_RADIUS + TARGET_RADIUS) {
+                    // 击中! 根据品质产生不同特效和额外推力（但无分数加成）
+                    const quality = targetObj.quality;
+                    let pushStrength = Math.abs(ball.vx) * HIT_PUSH_FACTOR;
+                    let direction = (ball.vx > 0) ? 1 : -1;
+                    targetObj.vx += direction * pushStrength;
+                    targetObj.vx = Math.min(MAX_TARGET_SPEED, Math.max(-MAX_TARGET_SPEED, targetObj.vx));
+                    
+                    // 应用品质特效（包含炸弹、冰霜的额外效果，以及黄金额外推力）
+                    applyQualityHitEffect(track, quality, targetObj.x, targetObj.y);
+                    
+                    // 移除水球
+                    waterBalls.splice(i,1);
+                }
+            }
+            
+            // 4. 再次检查因碰撞导致的边界得分（避免碰撞后超出边界未及时得分）
+            for(let i=0; i<TRACK_COUNT; i++) {
+                handleTargetEdgeScore(i);
+            }
+            
+            // 5. 移除出界水球
+            waterBalls = waterBalls.filter(b => b.x + WATER_RADIUS > 0 && b.x - WATER_RADIUS < W);
+            
+            // 6. 特效计时衰减
+            for(let i=0;i<hitEffects.length;i++) hitEffects[i].timer--;
+            hitEffects = hitEffects.filter(e => e.timer > 0);
+        }
+        
+        // ---------- 键盘蓄力核心 ----------
+        function startCharge(side, trackIdx) {
+            if(!gameActive) return false;
+            if(activeChargingSide !== null) return false;
+            let state = side === 'left' ? leftState : rightState;
+            if(state.charging) return false;
+            state.charging = true;
+            state.chargeStartTime = performance.now() / 1000;
+            state.selectedTrack = trackIdx;
+            activeChargingSide = side;
+            
+            chargeUI.style.display = 'block';
+            chargeSideText.innerText = side === 'left' ? '🏄 蓝方蓄力 (按住A) | 松开发射' : '🍹 红方蓄力 (按住L) | 松开发射';
+            chargeFillDiv.style.width = '0%';
+            chargeRiskHint.innerText = '';
+            return true;
+        }
+        
+        function updateChargeUI(side) {
+            if(activeChargingSide !== side) return;
+            let state = side === 'left' ? leftState : rightState;
+            if(!state.charging) return;
+            let now = performance.now() / 1000;
+            let elapsed = Math.min(MAX_OVERLOAD_TIME, Math.max(0, now - state.chargeStartTime));
+            let percent = (elapsed / MAX_OVERLOAD_TIME) * 100;
+            chargeFillDiv.style.width = percent + '%';
+            if(elapsed >= OVERLOAD_START) {
+                chargeRiskHint.innerText = `⚠️ 过载风险！速度暴增+自家靶子反冲 ⚠️`;
+                chargeFillDiv.style.background = "#ff5e3a";
+            } else {
+                chargeRiskHint.innerText = `✨ 完美蓄力 0.2s~1.0s ✨`;
+                chargeFillDiv.style.background = "#ffaa44";
+            }
+        }
+        
+        function releaseCharge(side) {
+            if(activeChargingSide !== side) return false;
+            let state = side === 'left' ? leftState : rightState;
+            if(!state.charging) return false;
+            if(!gameActive) {
+                cancelCharge(side);
+                return false;
+            }
+            let now = performance.now() / 1000;
+            let chargeTime = Math.min(MAX_OVERLOAD_TIME, Math.max(MIN_CHARGE_TIME, now - state.chargeStartTime));
+            let t_norm = (chargeTime - MIN_CHARGE_TIME) / (MAX_CHARGE_TIME - MIN_CHARGE_TIME);
+            t_norm = Math.min(1, Math.max(0, t_norm));
+            let speed = MIN_WATER_SPEED + t_norm * (MAX_WATER_SPEED - MIN_WATER_SPEED);
+            
+            // 过载效果：速度提升 + 自家靶子反冲
+            if(chargeTime >= OVERLOAD_START) {
+                let overloadFactor = 1 + (chargeTime - OVERLOAD_START) / (MAX_OVERLOAD_TIME - OVERLOAD_START) * 0.5;
+                speed *= Math.min(1.6, overloadFactor);
+                let trackIdx = state.selectedTrack;
+                if(targets[trackIdx]) {
+                    let backlashDir = (side === 'left') ? -1.8 : 1.8;
+                    targets[trackIdx].vx += backlashDir;
+                    targets[trackIdx].vx = Math.min(MAX_TARGET_SPEED, Math.max(-MAX_TARGET_SPEED, targets[trackIdx].vx));
+                    hitEffects.push({ x: targets[trackIdx].x, y: targets[trackIdx].y, timer: 12, type: 'risk' });
+                }
+            }
+            
+            let vx = (side === 'left') ? speed : -speed;
+            let startX = (side === 'left') ? LEFT_BOUND - 12 : RIGHT_BOUND + 12;
+            let baseY = TRACK_Y[state.selectedTrack];
+            
+            waterBalls.push({
+                trackIdx: state.selectedTrack,
+                x: startX,
+                y: baseY,
+                vx: vx,
+                radius: WATER_RADIUS,
+                side: side
+            });
+            hitEffects.push({ x: startX, y: baseY, timer: 6, type: 'shoot' });
+            cancelCharge(side);
+            return true;
+        }
+        
+        function cancelCharge(side) {
+            if(activeChargingSide === side) {
+                activeChargingSide = null;
+                chargeUI.style.display = 'none';
+            }
+            let state = side === 'left' ? leftState : rightState;
+            state.charging = false;
+        }
+        
+        function switchTrack(side, direction) {
+            if(!gameActive) return;
+            let state = side === 'left' ? leftState : rightState;
+            let newTrack = state.selectedTrack + direction;
+            if(newTrack >= 0 && newTrack < TRACK_COUNT) {
+                state.selectedTrack = newTrack;
+            }
+        }
+        
+        // ---------- 键盘事件 ----------
+        function handleKeyDown(e) {
+            const key = e.key.toLowerCase();
+            if(['a','s','w','l','o','k','r'].includes(key)) e.preventDefault();
+            if(key === 'r') { resetGame(); return; }
+            if(key === 'a' && gameActive && activeChargingSide === null && !leftState.charging) {
+                startCharge('left', leftState.selectedTrack);
+                return;
+            }
+            if(key === 'l' && gameActive && activeChargingSide === null && !rightState.charging) {
+                startCharge('right', rightState.selectedTrack);
+                return;
+            }
+            if(activeChargingSide === 'left' && leftState.charging) updateChargeUI('left');
+            if(activeChargingSide === 'right' && rightState.charging) updateChargeUI('right');
+            if(key === 'w') switchTrack('left', -1);
+            if(key === 's') switchTrack('left', 1);
+            if(key === 'o') switchTrack('right', -1);
+            if(key === 'k') switchTrack('right', 1);
+        }
+        
+        function handleKeyUp(e) {
+            const key = e.key.toLowerCase();
+            if(key === 'a') {
+                if(activeChargingSide === 'left') releaseCharge('left');
+                else if(leftState.charging) cancelCharge('left');
+                e.preventDefault();
+            }
+            if(key === 'l') {
+                if(activeChargingSide === 'right') releaseCharge('right');
+                else if(rightState.charging) cancelCharge('right');
+                e.preventDefault();
+            }
+        }
+        
+        // ---------- 绘图模块 (夏日主题) ----------
+        function drawBackground() {
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, H*0.6);
+            skyGrad.addColorStop(0, "#ffd89b");
+            skyGrad.addColorStop(1, "#ffb347");
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, W, H);
+            
+            ctx.beginPath();
+            ctx.arc(W-70, 55, 40, 0, Math.PI*2);
+            ctx.fillStyle = "#FFF5B0";
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(W-70, 55, 34, 0, Math.PI*2);
+            ctx.fillStyle = "#FFDD77";
+            ctx.fill();
+            for(let i=0; i<12; i++) {
+                let angle = i * Math.PI*2/12;
+                let dx = Math.cos(angle)*52;
+                let dy = Math.sin(angle)*52;
+                ctx.beginPath();
+                ctx.moveTo(W-70, 55);
+                ctx.lineTo(W-70+dx*1.2, 55+dy*1.2);
+                ctx.lineTo(W-70+dx*0.6, 55+dy*0.6);
+                ctx.fillStyle = "#FFE69A";
+                ctx.fill();
+            }
+            
+            ctx.fillStyle = "rgba(255,255,240,0.9)";
+            ctx.shadowBlur = 6;
+            ctx.beginPath();
+            ctx.ellipse(120, 60, 35, 28, 0, 0, Math.PI*2);
+            ctx.ellipse(165, 45, 40, 32, 0, 0, Math.PI*2);
+            ctx.ellipse(205, 60, 32, 26, 0, 0, Math.PI*2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(680, 80, 30, 24, 0, 0, Math.PI*2);
+            ctx.ellipse(715, 68, 36, 28, 0, 0, Math.PI*2);
+            ctx.ellipse(750, 80, 28, 22, 0, 0, Math.PI*2);
+            ctx.fill();
+            
+            ctx.fillStyle = "#46b3e6";
+            ctx.fillRect(0, H-100, W, 100);
+            for(let i=0; i<20; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i*50, H-70 + Math.sin(i*0.5)*8);
+                ctx.quadraticCurveTo(i*50+25, H-85 + Math.cos(i*0.7)*6, i*50+50, H-70 + Math.sin(i*0.5+1)*8);
+                ctx.strokeStyle = "#89d6ff";
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+            ctx.fillStyle = "#F9E0A0";
+            ctx.fillRect(0, H-50, W, 50);
+            ctx.fillStyle = "#E6C87A";
+            for(let i=0;i<100;i++) {
+                ctx.beginPath();
+                ctx.rect(i*15, H-48 + Math.sin(i)*3, 4, 3);
+                ctx.fill();
+            }
+            
+            ctx.fillStyle = "#8B5A2B";
+            ctx.fillRect(25, H-95, 18, 80);
+            ctx.beginPath();
+            ctx.moveTo(15, H-100);
+            ctx.lineTo(34, H-135);
+            ctx.lineTo(53, H-100);
+            ctx.fillStyle = "#5F9E4E";
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(5, H-110);
+            ctx.lineTo(34, H-140);
+            ctx.lineTo(63, H-110);
+            ctx.fill();
+            ctx.fillStyle = "#B87333";
+            ctx.beginPath();
+            ctx.arc(34, H-102, 8, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = "#8B5A2B";
+            ctx.beginPath();
+            ctx.arc(30, H-106, 3, 0, Math.PI*2);
+            ctx.fill();
+            
+            ctx.fillStyle = "#8B5A2B";
+            ctx.fillRect(W-45, H-95, 18, 80);
+            ctx.beginPath();
+            ctx.moveTo(W-55, H-100);
+            ctx.lineTo(W-36, H-135);
+            ctx.lineTo(W-17, H-100);
+            ctx.fillStyle = "#5F9E4E";
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(W-65, H-110);
+            ctx.lineTo(W-36, H-140);
+            ctx.lineTo(W-7, H-110);
+            ctx.fill();
+            ctx.fillStyle = "#B87333";
+            ctx.beginPath();
+            ctx.arc(W-36, H-102, 8, 0, Math.PI*2);
+            ctx.fill();
+            
+            for(let i=0;i<TRACK_COUNT;i++) {
+                let y = TRACK_Y[i];
+                ctx.shadowBlur = 4;
+                ctx.fillStyle = "#E8D0A0";
+                ctx.fillRect(LEFT_BOUND-12, y-14, RIGHT_BOUND-LEFT_BOUND+24, 28);
+                ctx.fillStyle = "#F7E5B5";
+                ctx.fillRect(LEFT_BOUND-8, y-10, RIGHT_BOUND-LEFT_BOUND+16, 20);
+                ctx.fillStyle = "#FFF2CF";
+                ctx.fillRect(LEFT_BOUND-4, y-6, RIGHT_BOUND-LEFT_BOUND+8, 12);
+                ctx.beginPath();
+                ctx.moveTo(LEFT_BOUND, y);
+                ctx.lineTo(RIGHT_BOUND, y);
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = "#FFFFFF";
+                ctx.setLineDash([12, 18]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = "#F4A261";
+                ctx.fillRect(LEFT_BOUND-12, y-14, 18, 28);
+                ctx.fillStyle = "#E76F51";
+                ctx.fillRect(RIGHT_BOUND-6, y-14, 18, 28);
+                ctx.fillStyle = "#FFFFFF";
+                ctx.font = "bold 14px monospace";
+                ctx.fillText("⚡底", LEFT_BOUND-8, y+4);
+                ctx.fillText("底⚡", RIGHT_BOUND-2, y+4);
+            }
+            ctx.shadowBlur = 0;
+            for(let g=0;g<3;g++) {
+                let xx = 150+g*180;
+                let yy = 85+g*12;
+                ctx.beginPath();
+                ctx.moveTo(xx, yy);
+                ctx.quadraticCurveTo(xx+12, yy-8, xx+24, yy);
+                ctx.moveTo(xx+24, yy);
+                ctx.quadraticCurveTo(xx+36, yy-8, xx+48, yy);
+                ctx.strokeStyle = "#443322";
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+        }
+        
+        function drawTargets() {
+            for(let t of targets) {
+                let mainColor, glowColor, ringColor;
+                if(t.quality === QUALITY.GOLD) { mainColor="#f7b731"; glowColor="#ffdd88"; ringColor="#ffaa33"; }
+                else if(t.quality === QUALITY.BOMB) { mainColor="#c53a1f"; glowColor="#ff6a4b"; ringColor="#ff2e00"; }
+                else if(t.quality === QUALITY.ICE) { mainColor="#5fcde4"; glowColor="#b1f0ff"; ringColor="#3ea2c4"; }
+                else { mainColor="#dd8866"; glowColor="#ffb07c"; ringColor="#b56342"; }
+                ctx.shadowBlur = 8;
+                ctx.beginPath(); ctx.arc(t.x, t.y, TARGET_RADIUS+2, 0, Math.PI*2);
+                ctx.fillStyle = ringColor; ctx.fill();
+                ctx.beginPath(); ctx.arc(t.x, t.y, TARGET_RADIUS, 0, Math.PI*2);
+                let grad = ctx.createRadialGradient(t.x-5, t.y-5, 5, t.x, t.y, TARGET_RADIUS);
+                grad.addColorStop(0, glowColor); grad.addColorStop(1, mainColor);
+                ctx.fillStyle = grad; ctx.fill();
+                ctx.font = `${Math.floor(TARGET_RADIUS*1.2)}px monospace`;
+                ctx.fillStyle = "#ffffffc0";
+                if(t.quality === QUALITY.GOLD) ctx.fillText("⭐", t.x-9, t.y+7);
+                else if(t.quality === QUALITY.BOMB) ctx.fillText("💥", t.x-9, t.y+7);
+                else if(t.quality === QUALITY.ICE) ctx.fillText("❄️", t.x-9, t.y+7);
+                else ctx.fillText("💧", t.x-9, t.y+7);
+            }
+        }
+        
+        function drawWaterBalls() {
+            for(let b of waterBalls) {
+                ctx.beginPath(); ctx.arc(b.x, b.y, WATER_RADIUS, 0, Math.PI*2);
+                ctx.fillStyle = "#7dd3fc"; ctx.fill();
+                ctx.beginPath(); ctx.arc(b.x-2, b.y-2, 3, 0, Math.PI*2);
+                ctx.fillStyle = "#fff9e0"; ctx.fill();
+            }
+        }
+        
+        function drawEffects() {
+            for(let ef of hitEffects) {
+                let alpha = ef.timer / 12;
+                if(ef.type === 'explode') {
+                    ctx.beginPath(); ctx.arc(ef.x, ef.y, 20, 0, Math.PI*2);
+                    ctx.fillStyle = `rgba(255, 100, 30, ${alpha*0.7})`; ctx.fill();
+                } else if(ef.type === 'ice') {
+                    ctx.beginPath(); ctx.arc(ef.x, ef.y, 18, 0, Math.PI*2);
+                    ctx.fillStyle = `rgba(100, 220, 255, ${alpha*0.6})`; ctx.fill();
+                } else if(ef.type === 'gold') {
+                    ctx.beginPath(); ctx.arc(ef.x, ef.y, 22, 0, Math.PI*2);
+                    ctx.fillStyle = `rgba(255, 215, 0, ${alpha*0.5})`; ctx.fill();
+                } else {
+                    ctx.beginPath(); ctx.arc(ef.x, ef.y, 15, 0, Math.PI*2);
+                    ctx.fillStyle = `rgba(255, 200, 100, ${alpha*0.8})`; ctx.fill();
+                }
+            }
+        }
+        
+        function drawUIHelpers() {
+            ctx.font = "bold 16px 'Segoe UI'";
+            ctx.fillStyle = "#ffffff";
+            ctx.shadowBlur = 3;
+            ctx.fillText(`🏄 轨道:${leftState.selectedTrack+1}`, 25, 40);
+            ctx.fillText(`🍹 轨道:${rightState.selectedTrack+1}`, W-135, 40);
+            if(activeChargingSide) {
+                ctx.fillStyle = "#fffbd0";
+                ctx.fillText(`⚡ ${activeChargingSide === 'left' ? '蓝方蓄力中' : '红方蓄力中'}`, W/2-70, 70);
+            }
+            ctx.shadowBlur = 0;
+        }
+        
+        function render() {
+            drawBackground();
+            drawTargets();
+            drawWaterBalls();
+            drawEffects();
+            drawUIHelpers();
+            if(!gameActive && winner){
+                ctx.globalAlpha=0.7;
+                ctx.fillStyle="#ffefb0";
+                ctx.fillRect(0,0,W,H);
+                ctx.globalAlpha=1;
+                ctx.font="800 32px 'Segoe UI'";
+                ctx.fillStyle="#d45c1a";
+                ctx.fillText(winner==='left'?"🏆 蓝方海滩之王 🏆":"🔥 红方夏日炎阳 🔥", W/2-150, H/2);
+                ctx.font="bold 18px monospace";
+                ctx.fillStyle="#7b3f00";
+                ctx.fillText("点击「重返海滩」继续", W/2-110, H/2+50);
+            }
+        }
+        
+        function gameLoop() {
+            updatePhysics();
+            if(activeChargingSide === 'left') updateChargeUI('left');
+            if(activeChargingSide === 'right') updateChargeUI('right');
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+        
+        resetBtn.addEventListener('click', () => { resetGame(); if(activeChargingSide) cancelCharge(activeChargingSide); });
+        window.addEventListener('keydown', handleKeyDown);
+        window.addEventListener('keyup', handleKeyUp);
+        canvas.style.pointerEvents = 'none';
+        
+        resetGame();
+        gameLoop();
+    })();
+</script>
+</body>
+</html>

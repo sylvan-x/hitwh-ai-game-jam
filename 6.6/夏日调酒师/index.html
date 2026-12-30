@@ -1,0 +1,914 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>夏日调酒师</title>
+    <style>
+        * {
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: linear-gradient(145deg, #1a472a 0%, #0e2a1a 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', 'Quicksand', system-ui, -apple-system, 'Poppins', sans-serif;
+            margin: 0;
+            padding: 16px;
+        }
+
+        .game-container {
+            background: #2b5e3b;
+            border-radius: 48px 48px 32px 32px;
+            box-shadow: 0 20px 35px rgba(0, 0, 0, 0.5), inset 0 1px 4px rgba(255, 255, 255, 0.3);
+            padding: 16px 20px 20px 20px;
+            max-width: 1200px;
+            width: 100%;
+        }
+
+        .game-wrapper {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        .canvas-area {
+            background: #87CEEB;
+            border-radius: 40px;
+            box-shadow: inset 0 0 0 3px #f9e0a0, 0 10px 20px rgba(0, 0, 0, 0.3);
+            position: relative;
+            flex: 1;
+            min-width: 280px;
+            display: flex;
+            justify-content: center;
+        }
+
+        canvas {
+            width: 100%;
+            height: auto;
+            max-width: 800px;
+            aspect-ratio: 800 / 550;
+            display: block;
+            border-radius: 36px;
+            /* 移除原有的背景渐变，由JS绘制图片背景 */
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+            cursor: none;
+        }
+
+        .info-panel {
+            background: #fdf8e7;
+            border-radius: 40px;
+            padding: 18px 22px;
+            width: 270px;
+            flex-shrink: 0;
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.3), inset 0 1px 0 #fff9e8;
+            text-align: center;
+        }
+
+        .recipe-title {
+            font-size: 1.5rem;
+            font-weight: bold;
+            background: #ffd966;
+            display: inline-block;
+            padding: 4px 18px;
+            border-radius: 50px;
+            margin-bottom: 16px;
+            color: #4a2e1f;
+        }
+
+        .recipe-box {
+            background: #fff0cc;
+            border-radius: 40px;
+            padding: 16px 10px;
+            margin-bottom: 20px;
+            min-height: 130px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            align-items: center;
+            border: 2px solid #f3c26b;
+        }
+
+        .recipe-item {
+            background: #ffe3a4;
+            border-radius: 50px;
+            padding: 6px 14px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .recipe-item span:first-child {
+            font-size: 1.5rem;
+        }
+
+        .stats {
+            background: #d9e3c6;
+            border-radius: 32px;
+            padding: 10px;
+            margin-bottom: 16px;
+        }
+
+        .score-box, .mistake-box {
+            font-size: 1.2rem;
+            font-weight: bold;
+            margin: 8px 0;
+            display: flex;
+            justify-content: space-between;
+            background: #2c3e2b;
+            padding: 6px 14px;
+            border-radius: 50px;
+            color: #f9eec1;
+        }
+
+        .cup-status {
+            background: #ad8b60;
+            border-radius: 32px;
+            padding: 10px;
+            color: #fff1cf;
+        }
+
+        .cup-items {
+            background: #604c34;
+            border-radius: 36px;
+            min-height: 70px;
+            padding: 10px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            justify-content: center;
+            align-items: center;
+            margin-top: 6px;
+        }
+
+        .cup-badge {
+            background: #f5e2b6;
+            padding: 4px 10px;
+            border-radius: 40px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: #4e3a28;
+        }
+
+        .control-hint {
+            margin-top: 16px;
+            font-size: 0.75rem;
+            background: #ebdbaa;
+            border-radius: 28px;
+            padding: 8px;
+            color: #3a2a1c;
+        }
+
+        button {
+            background: #ffaa44;
+            border: none;
+            font-size: 0.95rem;
+            font-weight: bold;
+            padding: 8px 14px;
+            border-radius: 50px;
+            margin-top: 12px;
+            cursor: pointer;
+            transition: 0.1s linear;
+            box-shadow: 0 3px 0 #a45d2e;
+        }
+
+        button:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #a45d2e;
+        }
+
+        .game-over {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #bc3f2e;
+            background: #fff2bb;
+            border-radius: 36px;
+            padding: 6px;
+            margin-top: 10px;
+        }
+
+        @media (max-width: 750px) {
+            .game-container { padding: 12px 15px 15px 15px; }
+            .info-panel { width: 100%; max-width: 350px; }
+            .game-wrapper { flex-direction: column; align-items: center; }
+            .control-hint { font-size: 0.7rem; }
+            .recipe-item { font-size: 1rem; padding: 4px 10px; }
+            .cup-badge { font-size: 0.9rem; }
+        }
+    </style>
+</head>
+<body>
+<div class="game-container">
+    <div class="game-wrapper">
+        <div class="canvas-area">
+            <canvas id="gameCanvas" width="800" height="550"></canvas>
+        </div>
+        <div class="info-panel">
+            <div class="recipe-title">📜 今日配方</div>
+            <div class="recipe-box" id="recipeList"></div>
+
+            <div class="stats">
+                <div class="score-box">⭐ 得分 <span id="scoreValue">0</span></div>
+                <div class="mistake-box">💔 失误 <span id="mistakeValue">0</span> / 3</div>
+            </div>
+
+            <div class="cup-status">
+                🧪 杯子里的材料
+                <div class="cup-items" id="cupItemsDisplay"></div>
+            </div>
+            <div class="control-hint">
+                🎮 键盘 ← → 移动杯子 | 空格丢弃整杯<br>
+                📱 手机直接触摸/滑动屏幕移动杯子<br>
+                ✨ 完成配方 → 掉落魔法道具！<br>
+                🔊 点击画面激活音效 (get/lost)
+            </div>
+            <button id="resetButton">🍹 重新调酒</button>
+            <div id="gameOverMsg" class="game-over" style="display: none;">💀 GAME OVER 💀</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function(){
+        // ---------- 游戏画布 ----------
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        const LOGIC_WIDTH = 800;
+        const LOGIC_HEIGHT = 550;
+        
+        // ================= 1. 背景图片 =================
+        let backgroundImage = new Image();
+        backgroundImage.src = 'background.jpg'; // 确保文件在同目录下
+        let isBackgroundReady = false;
+        backgroundImage.onload = () => { isBackgroundReady = true; };
+        backgroundImage.onerror = () => { console.warn("背景图片加载失败，使用默认天空色"); };
+        
+        // ================= 2. 音效系统 =================
+        let audioEnabled = false;
+        let soundGet = new Audio('sound_get.wav');
+        let soundLost = new Audio('sound_lost.wav');
+        // 预加载
+        soundGet.preload = 'auto';
+        soundLost.preload = 'auto';
+        
+        function playSound(soundName) {
+            if (!audioEnabled) return;
+            try {
+                if (soundName === 'get') {
+                    soundGet.currentTime = 0;
+                    soundGet.play().catch(e => console.log("音效播放失败:", e));
+                } else if (soundName === 'lost') {
+                    soundLost.currentTime = 0;
+                    soundLost.play().catch(e => console.log("音效播放失败:", e));
+                }
+            } catch(e) { console.log("Audio error", e); }
+        }
+        
+        // 激活音效（浏览器安全策略要求用户首次点击）
+        function enableAudio() {
+            if (!audioEnabled) {
+                audioEnabled = true;
+                addFloatingText('🔊 音效已启用', LOGIC_WIDTH/2, 100, '#88ff88');
+                // 尝试播放静音来激活音频上下文
+                let silent = new Audio();
+                silent.play().catch(()=>{});
+            }
+        }
+        canvas.addEventListener('click', enableAudio);
+        document.body.addEventListener('touchstart', enableAudio, { once: true });
+        
+        // 6种材料
+        const ITEMS = [
+            { name: '冰块', icon: '🧊', color: '#c1e4ff' },
+            { name: '西瓜', icon: '🍉', color: '#ffb77c' },
+            { name: '草莓', icon: '🍓', color: '#ff6b6b' },
+            { name: '薄荷', icon: '🌿', color: '#8fda8f' },
+            { name: '柠檬', icon: '🍋', color: '#f9e45b' },
+            { name: '樱桃', icon: '🍒', color: '#d44545' }
+        ];
+
+        // 道具定义 (移除时钟)
+        const POWERUPS = [
+            { name: '星星', icon: '⭐', color: '#ffdd77', effect: 'fill', desc: '补齐缺少的材料', glowColor: '#ffeeaa' },
+            { name: '扫帚', icon: '🧹', color: '#aaffaa', effect: 'clear', desc: '清空屏幕所有掉落物', glowColor: '#ccffcc' }
+        ];
+
+        // 配方库
+        const RECIPE_POOL = [
+            [{ name: '草莓', count: 1 }], [{ name: '冰块', count: 1 }], [{ name: '薄荷', count: 1 }],
+            [{ name: '西瓜', count: 1 }], [{ name: '柠檬', count: 1 }], [{ name: '樱桃', count: 1 }],
+            [{ name: '草莓', count: 2 }], [{ name: '冰块', count: 2 }], [{ name: '薄荷', count: 2 }],
+            [{ name: '柠檬', count: 2 }], [{ name: '樱桃', count: 2 }], [{ name: '草莓', count: 3 }],
+            [{ name: '冰块', count: 3 }], 
+            [{ name: '草莓', count: 1 }, { name: '冰块', count: 1 }],
+            [{ name: '薄荷', count: 1 }, { name: '西瓜', count: 1 }], 
+            [{ name: '柠檬', count: 1 }, { name: '樱桃', count: 1 }],
+            [{ name: '草莓', count: 2 }, { name: '冰块', count: 1 }], 
+            [{ name: '薄荷', count: 2 }, { name: '柠檬', count: 1 }],
+            [{ name: '樱桃', count: 2 }, { name: '草莓', count: 1 }], 
+            [{ name: '西瓜', count: 2 }, { name: '薄荷', count: 1 }],
+            [{ name: '冰块', count: 1 }, { name: '薄荷', count: 1 }, { name: '草莓', count: 1 }],
+            [{ name: '西瓜', count: 1 }, { name: '草莓', count: 1 }, { name: '樱桃', count: 1 }],
+            [{ name: '柠檬', count: 1 }, { name: '薄荷', count: 1 }, { name: '冰块', count: 1 }],
+            [{ name: '草莓', count: 2 }, { name: '樱桃', count: 1 }, { name: '柠檬', count: 1 }],
+            [{ name: '冰块', count: 2 }, { name: '薄荷', count: 2 }], 
+            [{ name: '西瓜', count: 1 }, { name: '柠檬', count: 2 }],
+            [{ name: '西瓜', count: 2 }, { name: '冰块', count: 2 }],
+            [{ name: '草莓', count: 2 }, { name: '薄荷', count: 1 }],
+            [{ name: '樱桃', count: 2 }, { name: '柠檬', count: 1 }, { name: '冰块', count: 1 }]
+        ];
+
+        // ---------- 速度参数 (初始速度改为2) ----------
+        const CUP_MOVE_STEP = 6;       
+        let baseSpeed = 2.0;            // 初始速度 2.0
+        let currentBaseSpeed = 2.0;
+        let originalBaseSpeed = 2.0;
+        const MAX_SPEED = 3.5;          // 最大上限适当提高
+        const SPEED_INCREASE_STEP = 0.12;   
+        const SPEED_INCREASE_SCORE_THRESHOLD = 25;
+        
+        // 杯子
+        let cupX = LOGIC_WIDTH/2 - 40;
+        const CUP_WIDTH = 85;
+        const CUP_HEIGHT = 48;
+        const CUP_Y = LOGIC_HEIGHT - 70;
+        
+        // 状态变量
+        let score = 0;
+        let mistakes = 0;
+        let gameActive = true;
+        let cupItems = [];          
+        let currentRecipe = [];     
+        let fallingItems = [];      
+        let powerupItems = [];       
+        let nextId = 1;
+        
+        let generationDelayCounter = 0;
+        const MAX_FALLING_ITEMS = 9;
+        
+        let leftPressed = false;
+        let rightPressed = false;
+        
+        // 移除时钟效果相关变量，只剩下慢速效果（虽然时钟没了，但为了通用保留slowActive，目前只有星星和扫帚）
+        let slowActive = false; // 由于时钟被删除，此变量不再被激活，但保留逻辑无碍
+        
+        let floatingTexts = [];
+        
+        // ---------- 辅助函数 ----------
+        function getItemByName(name){
+            return ITEMS.find(i => i.name === name);
+        }
+        
+        function getRandomRecipe(){
+            const candidate = RECIPE_POOL[Math.floor(Math.random() * RECIPE_POOL.length)];
+            return candidate.map(item => ({ name: item.name, count: item.count }));
+        }
+        
+        function updateRecipeUI(){
+            const container = document.getElementById('recipeList');
+            if(!container) return;
+            let html = '';
+            for(let req of currentRecipe){
+                const itemInfo = getItemByName(req.name);
+                const icon = itemInfo ? itemInfo.icon : '🍬';
+                for(let i=0; i<req.count; i++){
+                    html += `<div class="recipe-item"><span>${icon}</span><span>${req.name}</span></div>`;
+                }
+            }
+            if(html === '') html = '<div>✨ 空配方 ✨</div>';
+            container.innerHTML = html;
+        }
+        
+        function updateCupUI(){
+            const cupDiv = document.getElementById('cupItemsDisplay');
+            if(!cupDiv) return;
+            if(cupItems.length === 0){
+                cupDiv.innerHTML = '<span style="opacity:0.7;">🥛 空杯子</span>';
+                return;
+            }
+            let html = '';
+            for(let itemName of cupItems){
+                const info = getItemByName(itemName);
+                const icon = info ? info.icon : '🧊';
+                html += `<div class="cup-badge">${icon} ${itemName}</div>`;
+            }
+            cupDiv.innerHTML = html;
+        }
+        
+        function updateStatsUI(){
+            document.getElementById('scoreValue').innerText = score;
+            document.getElementById('mistakeValue').innerText = mistakes;
+            const gameOverDiv = document.getElementById('gameOverMsg');
+            gameOverDiv.style.display = gameActive ? 'none' : 'block';
+        }
+        
+        function addMistake(){
+            if(!gameActive) return;
+            mistakes++;
+            cupItems = [];
+            updateCupUI();
+            updateStatsUI();
+            playSound('lost');  // 失误音效
+            addFloatingText('❌ 失误！清空材料', cupX + CUP_WIDTH/2, CUP_Y - 25, '#ff8866');
+            if(mistakes >= 3){
+                gameActive = false;
+                updateStatsUI();
+                addFloatingText('💀 GAME OVER 💀', LOGIC_WIDTH/2, LOGIC_HEIGHT/2, '#ff5555');
+            }
+        }
+        
+        function isCupMatchingRecipe(){
+            const cupMap = new Map();
+            for(let item of cupItems) cupMap.set(item, (cupMap.get(item)||0)+1);
+            const recipeMap = new Map();
+            for(let req of currentRecipe) recipeMap.set(req.name, (recipeMap.get(req.name)||0)+req.count);
+            if(cupMap.size !== recipeMap.size) return false;
+            for(let [name, need] of recipeMap) if(cupMap.get(name) !== need) return false;
+            return true;
+        }
+        
+        function addFloatingText(text, x, y, color = '#ffdd88'){
+            floatingTexts.push({ text, x, y, life: 40 });
+        }
+        
+        // 星星道具效果
+        function applyStarEffect(){
+            if(!gameActive) return;
+            const recipeMap = new Map();
+            for(let req of currentRecipe) recipeMap.set(req.name, (recipeMap.get(req.name)||0)+req.count);
+            const cupMap = new Map();
+            for(let item of cupItems) cupMap.set(item, (cupMap.get(item)||0)+1);
+            let added = false;
+            for(let [name, need] of recipeMap){
+                const current = cupMap.get(name) || 0;
+                const missing = need - current;
+                if(missing > 0){
+                    const canAdd = Math.min(missing, 5 - cupItems.length);
+                    if(canAdd > 0){
+                        for(let i=0; i<canAdd; i++) cupItems.push(name);
+                        added = true;
+                    }
+                }
+            }
+            if(added){
+                updateCupUI();
+                addFloatingText('⭐ 材料补齐！', cupX + CUP_WIDTH/2, CUP_Y - 20, '#ffaa44');
+                if(isCupMatchingRecipe()) completeDrink();
+                else if(cupItems.length === 5 && !isCupMatchingRecipe()) addMistake();
+            } else {
+                addFloatingText('⭐ 无需补齐', cupX + CUP_WIDTH/2, CUP_Y - 20, '#cccc88');
+            }
+        }
+        
+        function applyBroomEffect(){
+            if(!gameActive) return;
+            const count = fallingItems.length;
+            fallingItems = [];
+            addFloatingText(`🧹 清空了 ${count} 个飘落材料！`, cupX + CUP_WIDTH/2, CUP_Y - 20, '#88ff88');
+        }
+        
+        // 完成配方时生成道具（从天而降）
+        function spawnPowerupOnComplete(){
+            if(!gameActive) return;
+            const randIdx = Math.floor(Math.random() * POWERUPS.length);
+            const pDef = POWERUPS[randIdx];
+            const randX = 30 + Math.random() * (LOGIC_WIDTH - 70);
+            powerupItems.push({
+                id: nextId++,
+                type: 'powerup',
+                name: pDef.name,
+                icon: pDef.icon,
+                color: pDef.color,
+                effect: pDef.effect,
+                glowColor: pDef.glowColor,
+                x: randX,
+                y: 15,
+                speedY: currentBaseSpeed + (Math.random() * 0.5 - 0.1),
+                vx: (Math.random() - 0.5) * 0.4,
+                life: 300
+            });
+            addFloatingText('✨ 魔法道具从天而降！', randX, 45, '#ffcc88');
+        }
+        
+        function completeDrink(){
+            if(!gameActive) return;
+            score += 10;
+            updateSpeedByScore();
+            cupItems = [];
+            currentRecipe = getRandomRecipe();
+            updateRecipeUI();
+            updateCupUI();
+            updateStatsUI();
+            addFloatingText('+10 完美调酒！🍹', cupX + CUP_WIDTH/2, CUP_Y - 30, '#ffcc77');
+            spawnPowerupOnComplete();
+        }
+        
+        function updateSpeedByScore(){
+            let increment = Math.floor(score / SPEED_INCREASE_SCORE_THRESHOLD) * SPEED_INCREASE_STEP;
+            let newSpeed = baseSpeed + increment;
+            if(newSpeed > MAX_SPEED) newSpeed = MAX_SPEED;
+            originalBaseSpeed = newSpeed;
+            currentBaseSpeed = originalBaseSpeed;
+        }
+        
+        function catchMaterial(itemName){
+            const recipeEntry = currentRecipe.find(r => r.name === itemName);
+            if(!recipeEntry){
+                playSound('lost');
+                addMistake();
+                return false;
+            }
+            const currentCount = cupItems.filter(i => i === itemName).length;
+            if(currentCount >= recipeEntry.count){
+                playSound('lost');
+                addMistake();
+                return false;
+            }
+            // 成功接到材料
+            playSound('get');   // 拾取音效
+            cupItems.push(itemName);
+            updateCupUI();
+            addFloatingText(`+${getItemByName(itemName)?.icon || '🍸'}`, cupX + CUP_WIDTH/2, CUP_Y - 18, '#c8ffb0');
+            
+            if(cupItems.length === 5){
+                if(isCupMatchingRecipe()) completeDrink();
+                else addMistake();
+            } else {
+                if(isCupMatchingRecipe()) completeDrink();
+            }
+            return true;
+        }
+        
+        function catchPowerup(powerup){
+            if(!gameActive) return;
+            if(powerup.effect === 'fill') applyStarEffect();
+            else if(powerup.effect === 'clear') applyBroomEffect();
+            addFloatingText(`✨ ${powerup.name} 效果发动！`, cupX + CUP_WIDTH/2, CUP_Y - 28, '#ffe5aa');
+        }
+        
+        function discardCup(){
+            if(!gameActive) return;
+            if(cupItems.length > 0) addMistake();
+            else addFloatingText('杯子是空的，无法丢弃', cupX + CUP_WIDTH/2, CUP_Y - 20, '#ffaa88');
+        }
+        
+        // 生成普通水果
+        function tryGenerateItem(){
+            if(!gameActive) return;
+            if(fallingItems.length >= MAX_FALLING_ITEMS) return;
+            const randIdx = Math.floor(Math.random() * ITEMS.length);
+            const itemDef = ITEMS[randIdx];
+            const x = 25 + Math.random() * (LOGIC_WIDTH - 70);
+            fallingItems.push({
+                id: nextId++,
+                type: 'material',
+                name: itemDef.name,
+                icon: itemDef.icon,
+                color: itemDef.color,
+                x: x,
+                y: 15,
+                speedY: currentBaseSpeed + (Math.random() * 0.5 - 0.2)
+            });
+        }
+        
+        function updateFalling(){
+            for(let i=0; i<fallingItems.length; i++){
+                const item = fallingItems[i];
+                let speed = item.speedY;
+                // 时钟被移除，不再有减速判断，直接下落
+                item.y += speed;
+                if(item.y + 30 > LOGIC_HEIGHT){
+                    fallingItems.splice(i,1);
+                    i--;
+                    continue;
+                }
+                const cupRect = { x: cupX, y: CUP_Y, w: CUP_WIDTH, h: CUP_HEIGHT };
+                const itemRect = { x: item.x - 14, y: item.y - 14, w: 28, h: 28 };
+                if(itemRect.x < cupRect.x + cupRect.w &&
+                    itemRect.x + itemRect.w > cupRect.x &&
+                    itemRect.y < cupRect.y + cupRect.h &&
+                    itemRect.y + itemRect.h > cupRect.y){
+                    catchMaterial(item.name);
+                    fallingItems.splice(i,1);
+                    i--;
+                }
+            }
+        }
+        
+        function updatePowerups(){
+            for(let i=0; i<powerupItems.length; i++){
+                const p = powerupItems[i];
+                let speed = p.speedY;
+                p.y += speed;
+                p.x += p.vx;
+                if(p.y + 35 > LOGIC_HEIGHT || p.x + 30 < 0 || p.x - 30 > LOGIC_WIDTH){
+                    powerupItems.splice(i,1);
+                    i--;
+                    continue;
+                }
+                const cupRect = { x: cupX, y: CUP_Y, w: CUP_WIDTH, h: CUP_HEIGHT };
+                if(p.x + 16 > cupRect.x && p.x - 16 < cupRect.x + cupRect.w &&
+                   p.y + 16 > cupRect.y && p.y - 16 < cupRect.y + cupRect.h){
+                    catchPowerup(p);
+                    powerupItems.splice(i,1);
+                    i--;
+                }
+            }
+        }
+        
+        function handleGeneration(){
+            if(!gameActive) return;
+            let dynamicGap = Math.max(22, 55 - Math.floor(score / 12));
+            if(generationDelayCounter <= 0){
+                tryGenerateItem();
+                generationDelayCounter = dynamicGap;
+            } else {
+                generationDelayCounter--;
+            }
+        }
+        
+        function updateTimers(){
+            // 移除时钟计时器相关逻辑，只保留飘字更新
+            for(let i=0; i<floatingTexts.length; i++){
+                floatingTexts[i].life--;
+                if(floatingTexts[i].life <= 0){
+                    floatingTexts.splice(i,1);
+                    i--;
+                }
+            }
+        }
+        
+        function updateCupPosition(){
+            if(leftPressed && cupX > 5) cupX -= CUP_MOVE_STEP;
+            if(rightPressed && cupX < LOGIC_WIDTH - CUP_WIDTH - 5) cupX += CUP_MOVE_STEP;
+            cupX = Math.min(Math.max(cupX, 2), LOGIC_WIDTH - CUP_WIDTH - 2);
+        }
+        
+        // ========= 绘图模块 (背景使用图片) =========
+        function drawBackground(){
+            if (isBackgroundReady && backgroundImage.complete && backgroundImage.naturalWidth > 0) {
+                ctx.drawImage(backgroundImage, 0, 0, LOGIC_WIDTH, LOGIC_HEIGHT);
+            } else {
+                // 后备渐变
+                const grad = ctx.createLinearGradient(0, 0, 0, LOGIC_HEIGHT);
+                grad.addColorStop(0, '#a0d8ef');
+                grad.addColorStop(1, '#6bb5d0');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, LOGIC_WIDTH, LOGIC_HEIGHT);
+            }
+            // 草地保留覆盖在背景上
+            ctx.fillStyle = '#92b46e';
+            ctx.fillRect(0, LOGIC_HEIGHT-55, LOGIC_WIDTH, 55);
+            ctx.fillStyle = '#6f9e3f';
+            for(let i=0; i<12; i++){
+                ctx.beginPath();
+                ctx.moveTo(i*70, LOGIC_HEIGHT-55);
+                ctx.lineTo(i*70+35, LOGIC_HEIGHT-80);
+                ctx.lineTo(i*70+70, LOGIC_HEIGHT-55);
+                ctx.fill();
+            }
+        }
+        
+        function drawPowerups(){
+            for(let p of powerupItems){
+                ctx.save();
+                ctx.shadowBlur = 0;
+                const centerX = p.x;
+                const centerY = p.y;
+                for(let i=0; i<8; i++){
+                    const angle = (Date.now() / 180 + i * Math.PI/4) % (Math.PI*2);
+                    const x2 = centerX + Math.cos(angle) * 26;
+                    const y2 = centerY + Math.sin(angle) * 26;
+                    ctx.beginPath();
+                    ctx.moveTo(centerX, centerY);
+                    ctx.lineTo(x2, y2);
+                    ctx.lineWidth = 4;
+                    ctx.strokeStyle = `rgba(255, 230, 120, 0.7)`;
+                    ctx.stroke();
+                }
+                ctx.shadowColor = p.glowColor || '#ffffaa';
+                ctx.shadowBlur = 14;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 18, 0, Math.PI*2);
+                ctx.fillStyle = p.color + 'cc';
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 17, 0, Math.PI*2);
+                ctx.fillStyle = p.color;
+                ctx.fill();
+                ctx.fillStyle = 'white';
+                for(let s=0; s<5; s++){
+                    const angleRad = (Date.now() / 200 + s) * 1.2;
+                    const offX = Math.cos(angleRad) * 8;
+                    const offY = Math.sin(angleRad) * 8;
+                    ctx.beginPath();
+                    ctx.arc(p.x + offX, p.y + offY, 2.5, 0, Math.PI*2);
+                    ctx.fill();
+                }
+                ctx.font = "26px 'Segoe UI Emoji'";
+                ctx.fillStyle = '#222';
+                ctx.fillText(p.icon, p.x-13, p.y+10);
+                ctx.restore();
+            }
+        }
+        
+        function drawFallingItems(){
+            for(let item of fallingItems){
+                ctx.shadowBlur = 6;
+                ctx.beginPath();
+                ctx.arc(item.x, item.y, 16, 0, Math.PI*2);
+                ctx.fillStyle = item.color || '#ffd966';
+                ctx.fill();
+                ctx.font = "24px 'Segoe UI Emoji'";
+                ctx.fillStyle = '#332211';
+                ctx.fillText(item.icon, item.x-12, item.y+9);
+                ctx.shadowBlur = 0;
+            }
+        }
+        
+        function drawFloatingTexts(){
+            for(let txt of floatingTexts){
+                ctx.font = "bold 18px 'Segoe UI', system-ui";
+                ctx.fillStyle = txt.color;
+                ctx.fillText(txt.text, txt.x-28, txt.y - (38 - txt.life/2));
+            }
+        }
+        
+        function drawCup(){
+            ctx.shadowBlur = 6;
+            ctx.fillStyle = '#cfe8efcc';
+            ctx.beginPath();
+            ctx.roundRect(cupX, CUP_Y, CUP_WIDTH, CUP_HEIGHT, 12);
+            ctx.fill();
+            ctx.strokeStyle = '#c0e0ff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = '#fff7e8';
+            ctx.beginPath();
+            ctx.roundRect(cupX+5, CUP_Y-8, CUP_WIDTH-10, 12, 6);
+            ctx.fill();
+            if(cupItems.length > 0){
+                const displayIcons = cupItems.slice(0,3).map(i=>{
+                    const def = getItemByName(i);
+                    return def ? def.icon : '🍹';
+                }).join('');
+                ctx.font = "18px 'Segoe UI Emoji'";
+                ctx.fillStyle = '#2d2418';
+                ctx.fillText(displayIcons, cupX+12, CUP_Y+32);
+                if(cupItems.length>3) ctx.fillText('+'+ (cupItems.length-3), cupX+60, CUP_Y+32);
+            } else {
+                ctx.font = "20px sans-serif";
+                ctx.fillStyle = '#aacfcf';
+                ctx.fillText("🥛", cupX+32, CUP_Y+32);
+            }
+        }
+        
+        function drawStatusEffects(){
+            ctx.font = "12px monospace";
+            ctx.fillStyle = "#f9f3cf";
+            ctx.fillText("掉落速度: "+currentBaseSpeed.toFixed(1), 15, 30);
+        }
+        
+        function render(){
+            ctx.clearRect(0, 0, LOGIC_WIDTH, LOGIC_HEIGHT);
+            drawBackground();
+            drawFallingItems();
+            drawPowerups();
+            drawCup();
+            drawFloatingTexts();
+            drawStatusEffects();
+            ctx.font = "bold 15px 'Segoe UI'";
+            ctx.fillStyle = '#fff8e0';
+            ctx.fillText("🎯 接住配方材料", LOGIC_WIDTH-145, 42);
+            if(!gameActive){
+                ctx.font = "bold 38 system-ui";
+                ctx.fillStyle = "#dd4411cc";
+                ctx.fillText("GAME OVER", LOGIC_WIDTH/2-105, LOGIC_HEIGHT/2-30);
+                ctx.font = "18px system-ui";
+                ctx.fillStyle = "#fff3bb";
+                ctx.fillText("点击「重新调酒」继续挑战", LOGIC_WIDTH/2-125, LOGIC_HEIGHT/2+30);
+            }
+        }
+        
+        function gameLoop(){
+            if(gameActive){
+                updateCupPosition();
+                updateFalling();
+                updatePowerups();
+                updateTimers();
+                handleGeneration();
+            }
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+        
+        function resetGame(){
+            gameActive = true;
+            score = 0;
+            mistakes = 0;
+            cupItems = [];
+            fallingItems = [];
+            powerupItems = [];
+            floatingTexts = [];
+            currentBaseSpeed = baseSpeed;
+            originalBaseSpeed = baseSpeed;
+            currentRecipe = getRandomRecipe();
+            updateRecipeUI();
+            updateCupUI();
+            updateStatsUI();
+            cupX = LOGIC_WIDTH/2 - CUP_WIDTH/2;
+            leftPressed = false;
+            rightPressed = false;
+            generationDelayCounter = 5;
+            addFloatingText('🍹 新的一杯！清凉夏日', LOGIC_WIDTH/2, CUP_Y - 50, '#ffdd99');
+        }
+        
+        function screenToLogic(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = LOGIC_WIDTH / rect.width;
+            const scaleY = LOGIC_HEIGHT / rect.height;
+            let logicX = (clientX - rect.left) * scaleX;
+            let logicY = (clientY - rect.top) * scaleY;
+            logicX = Math.min(Math.max(logicX, 5), LOGIC_WIDTH - CUP_WIDTH - 5);
+            return { x: logicX, y: logicY };
+        }
+        
+        function initControls(){
+            window.addEventListener('keydown', (e) => {
+                if(e.key === 'ArrowLeft'){
+                    leftPressed = true;
+                    e.preventDefault();
+                } else if(e.key === 'ArrowRight'){
+                    rightPressed = true;
+                    e.preventDefault();
+                } else if(e.key === ' ' || e.key === 'Space'){
+                    e.preventDefault();
+                    discardCup();
+                }
+            });
+            window.addEventListener('keyup', (e) => {
+                if(e.key === 'ArrowLeft') leftPressed = false;
+                if(e.key === 'ArrowRight') rightPressed = false;
+            });
+            
+            const handleMove = (clientX) => {
+                const { x } = screenToLogic(clientX, 0);
+                cupX = x - CUP_WIDTH/2;
+                cupX = Math.min(Math.max(cupX, 5), LOGIC_WIDTH - CUP_WIDTH - 5);
+            };
+            
+            canvas.addEventListener('mousemove', (e) => {
+                if(!gameActive) return;
+                handleMove(e.clientX);
+                e.preventDefault();
+            });
+            canvas.addEventListener('touchmove', (e) => {
+                if(!gameActive) return;
+                e.preventDefault();
+                if(e.touches.length) handleMove(e.touches[0].clientX);
+            });
+            canvas.addEventListener('touchstart', (e) => {
+                if(!gameActive) return;
+                e.preventDefault();
+                if(e.touches.length) handleMove(e.touches[0].clientX);
+            });
+            
+            document.getElementById('resetButton').addEventListener('click', () => { resetGame(); });
+        }
+        
+        if (!CanvasRenderingContext2D.prototype.roundRect) {
+            CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
+                if (w < 2 * r) r = w / 2;
+                if (h < 2 * r) r = h / 2;
+                this.moveTo(x+r, y);
+                this.lineTo(x+w-r, y);
+                this.quadraticCurveTo(x+w, y, x+w, y+r);
+                this.lineTo(x+w, y+h-r);
+                this.quadraticCurveTo(x+w, y+h, x+w-r, y+h);
+                this.lineTo(x+r, y+h);
+                this.quadraticCurveTo(x, y+h, x, y+h-r);
+                this.lineTo(x, y+r);
+                this.quadraticCurveTo(x, y, x+r, y);
+                return this;
+            };
+        }
+        
+        resetGame();
+        initControls();
+        gameLoop();
+    })();
+</script>
+</body>
+</html>

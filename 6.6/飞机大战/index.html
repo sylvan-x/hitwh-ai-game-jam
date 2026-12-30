@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>棉花糖战战</title>
+    <style>
+        /* ================= 基础重置与可爱主题风格 ================= */
+        :root {
+            --primary-color: #ffb6c1;
+            --secondary-color: #ff69b4;
+            --bg-color: #fff0f5;
+            --text-color: #db7093;
+            --font-main: 'Comic Sans MS', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        }
+
+        body {
+            margin: 0; padding: 0; 
+            font-family: var(--font-main);
+            background: linear-gradient(135deg, #ffe4e1, #ffc0cb);
+            color: var(--text-color);
+            overflow: hidden; 
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        button {
+            background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+            color: white; border: none; padding: 12px 25px;
+            font-size: 16px; font-weight: bold; border-radius: 30px;
+            cursor: pointer; font-family: var(--font-main);
+            box-shadow: 0 4px 10px rgba(255, 105, 180, 0.4);
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            margin: 5px;
+        }
+        button:hover { transform: scale(1.08) translateY(-2px); box-shadow: 0 6px 15px rgba(255, 105, 180, 0.6); }
+        button:active { transform: scale(0.95); }
+        button:disabled { background: gray; cursor: not-allowed; box-shadow: none; transform: none; }
+
+        .bgm-toggle {
+            position: absolute; top: 20px; right: 20px;
+            z-index: 2000; background: rgba(255,255,255,0.9);
+            color: var(--secondary-color); padding: 10px 15px;
+            border-radius: 20px; font-size: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        }
+
+        /* ================= 游戏容器 (尺寸放大 & 真正的原生全屏支持) ================= */
+        .game-container {
+            position: relative; width: 1000px; height: 750px; 
+            max-width: 95vw; max-height: 95vh;
+            background: var(--bg-color);
+            border: 6px solid white; border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(255, 105, 180, 0.3);
+            display: flex; flex-direction: column; overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        /* 纯正全屏模式样式，解除一切限制，占满物理屏幕 */
+        .game-container:fullscreen, 
+        .game-container:-webkit-full-screen, 
+        .game-container:-ms-fullscreen {
+            width: 100vw !important;
+            height: 100vh !important;
+            max-width: none !important;
+            max-height: none !important;
+            border: none !important;
+            border-radius: 0 !important;
+            margin: 0 !important;
+        }
+
+        .game-header { text-align: center; padding: 10px; background: rgba(255,182,193,0.3); border-bottom: 2px solid white;}
+        .game-title { margin: 0; color: var(--secondary-color); font-size: 32px; text-shadow: 2px 2px 0px white; }
+
+        .game-info, .game-status {
+            display: flex; justify-content: space-around; align-items: center;
+            padding: 8px 15px; background: white; font-weight: bold; font-size: 16px;
+        }
+        
+        #gameCanvas {
+            flex-grow: 1; 
+            background: linear-gradient(180deg, #87ceeb 0%, #e0f7fa 100%); 
+            display: block; cursor: crosshair; width: 100%; height: 100%;
+        }
+
+        /* 游戏中实时操作说明 - 左下角，开局后自动渐隐防遮挡 */
+        .in-game-guide {
+            position: absolute; bottom: 15px; left: 15px;
+            background: rgba(255, 255, 255, 0.6); padding: 10px;
+            border-radius: 10px; border: 2px solid rgba(255,182,193,0.8);
+            font-size: 13px; line-height: 1.5; color: #333;
+            pointer-events: none; z-index: 5;
+            backdrop-filter: blur(4px); text-shadow: 1px 1px 0px rgba(255,255,255,0.9);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            transition: opacity 1.5s ease-out; /* 渐隐动画 */
+        }
+
+        /* 选关页面的操作说明面板 */
+        .level-instruction-panel {
+            background: white; padding: 15px 25px; border-radius: 12px;
+            margin-top: 10px; box-shadow: inset 0 0 10px rgba(0,0,0,0.05);
+            font-size: 14px; text-align: left; width: 80%; max-width: 550px; line-height: 1.6;
+        }
+
+        .game-hints {
+            position: absolute; top: 150px; left: 50%; transform: translateX(-50%);
+            background: rgba(255, 105, 180, 0.9); padding: 10px 20px; color: white;
+            border-radius: 30px; font-size: 16px; font-weight: bold;
+            pointer-events: none; opacity: 0; transition: opacity 0.3s; z-index: 20;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+
+        /* ================= UI 叠加屏幕 ================= */
+        .start-screen, .level-select-screen, .plane-select-screen, 
+        .pause-screen, .game-over-screen, .boss-screen, .store-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 240, 245, 0.95);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 10; backdrop-filter: blur(8px);
+        }
+
+        .fullscreen-start {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 1000; transition: opacity 0.5s ease;
+        }
+        .fullscreen-start h1 { 
+            font-size: 72px; color: white; text-shadow: 4px 4px 0 var(--secondary-color); 
+            margin-bottom: 20px; z-index: 2; letter-spacing: 2px;
+        }
+        .cover-image {
+            width: 400px; max-width: 80%; height: auto;
+            margin-bottom: 30px;
+            animation: floatPlane 3s ease-in-out infinite;
+            filter: drop-shadow(0px 15px 15px rgba(0,0,0,0.2));
+            z-index: 2;
+        }
+        @keyframes floatPlane { 
+            0%, 100% { transform: translateY(0) rotate(-2deg); } 
+            50% { transform: translateY(-25px) rotate(3deg) scale(1.05); } 
+        }
+
+        .settings, .store-info, .diy-section { 
+            margin: 10px 0; padding: 15px; background: white; 
+            border-radius: 15px; box-shadow: inset 0 0 10px rgba(0,0,0,0.05); 
+        }
+        .setting-item { margin: 8px 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+        select, input[type="text"], input[type="file"] { 
+            padding: 8px; border-radius: 8px; border: 1px solid var(--primary-color); outline: none; font-family: inherit;
+        }
+
+        .planes-container, .levels, .difficulties { display: flex; gap: 15px; flex-wrap: wrap; justify-content: center; margin: 10px 0; max-height: 300px; overflow-y: auto;}
+        .plane-option {
+            background: white; border: 4px solid transparent; border-radius: 15px; padding: 15px;
+            width: 150px; text-align: center; cursor: pointer; transition: all 0.2s;
+        }
+        .plane-option:hover { transform: translateY(-5px); box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        .plane-option.active { border-color: var(--secondary-color); box-shadow: 0 0 15px rgba(255,105,180,0.5); }
+        .plane-stats { font-size: 13px; margin-top: 10px; text-align: left; }
+        .stat-item span { color: #ffbc00; }
+
+        .store-items { display: flex; flex-wrap: wrap; justify-content: center; gap: 15px; max-height: 350px; overflow-y: auto; padding: 10px; }
+        .store-item { background: white; padding: 15px; border-radius: 15px; width: 150px; text-align: center; border: 2px solid #ffe4e1; box-shadow: 0 4px 6px rgba(0,0,0,0.05);}
+        .item-price { font-weight: bold; color: #ff8c00 !important; font-size: 14px;}
+
+        /* 特效字幕 */
+        .boss-countdown { font-size: 120px; font-weight: bold; color: #ff0000; text-shadow: 4px 4px 15px white; animation: pulse 1s infinite; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.2); } 100% { transform: scale(1); } }
+        
+        .victory-effect, .defeat-effect {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; justify-content: center; align-items: center; z-index: 30;
+            font-size: 80px; font-weight: bold; text-shadow: 0 0 25px white; pointer-events: none;
+        }
+        .victory-text { color: #32cd32; animation: zoomIn 1s forwards; }
+        .defeat-text { color: #696969; animation: zoomIn 1s forwards; }
+        @keyframes zoomIn { 0% { transform: scale(0); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+
+    </style>
+</head>
+<body>
+    <button id="globalBgmBtn" class="bgm-toggle">🎵 BGM: 开</button>
+
+    <!-- 全屏开始页面 -->
+    <div class="fullscreen-start" id="fullscreenStart">
+        <h1>棉花糖战战</h1>
+        <img src="BgSub_1_(1).png" alt="棉花糖战机封面" class="cover-image" onerror="this.style.display='none';">
+        <button id="startNowBtn" style="font-size: 28px; padding: 18px 50px; border-radius: 50px;">🚀 开始出击</button>
+    </div>
+    
+    <!-- 用于全屏控制的顶级容器 -->
+    <div class="game-container" id="gameContainer">
+        <!-- 游戏标题栏 -->
+        <div class="game-header">
+            <h1 class="game-title">棉花糖战战</h1>
+        </div>
+        
+        <!-- 游戏信息栏 -->
+        <div class="game-info">
+            <div class="score">P1得分: <span id="score" style="color:var(--secondary-color)">0</span></div>
+            <div class="score">P2得分: <span id="score2" style="color:var(--secondary-color)">0</span></div>
+            <div class="lives">生命: <span id="lives" style="color:red">3</span> 💖</div>
+            <div class="combo">连击: <span id="combo" style="color:#ff8c00">0</span></div>
+            <div>
+                <button class="pause-btn" id="pauseBtn" style="padding: 6px 12px; font-size: 14px;">⏸️ 暂停</button>
+                <button class="fullscreen-btn" id="fullscreenBtn" style="padding: 6px 12px; font-size: 14px;">🔲 全屏</button>
+            </div>
+        </div>
+        
+        <!-- 游戏画布区域 -->
+        <div style="position: relative; flex-grow: 1; overflow: hidden;">
+            <canvas id="gameCanvas"></canvas>
+            
+            <!-- 实时操作说明 (开局自动渐隐防遮挡) -->
+            <div class="in-game-guide" id="inGameGuide" style="display: none; opacity: 1;">
+                <b style="color: var(--secondary-color);">🎮 快捷指南：</b><br>
+                <b>【移动】</b> WASD / 方向键 / 鼠标拖动<br>
+                <b>【射击】</b> 空格键 / 回车键(P2)<br>
+                <b>【大招】</b> 遇到危险按 <b>B</b> (需在商店购买核弹)
+            </div>
+
+            <div class="game-hints" id="gameHints"><span id="hintsContent"></span></div>
+        </div>
+        
+        <!-- 游戏状态栏 -->
+        <div class="game-status">
+            <div class="level">当前关卡: <span id="level" style="color:blue">1</span></div>
+            <div class="power">当前火力等级: <span id="power" style="color:red">1</span> (决定发射子弹数量)</div>
+        </div>
+        
+        <!-- 开始界面 (主菜单) -->
+        <div class="start-screen" id="startScreen" style="display: none;">
+            <h2>欢迎来到棉花糖战战</h2>
+            <div style="display: flex; gap: 15px; margin-bottom: 20px;">
+                <button class="level-select-btn" id="levelSelectBtn">🎯 选关与难度</button>
+                <button class="store-btn" id="storeBtn">🛒 游戏商店(买多发子弹)</button>
+                <button class="plane-select-btn" id="planeSelectBtn">✈️ 选战机 / DIY战机</button>
+            </div>
+            
+            <div class="settings" style="width: 80%; max-width: 500px;">
+                <h3 style="margin-top:0; color:var(--secondary-color); text-align: center;">⚙️ 游戏设置</h3>
+                <div class="setting-item">
+                    <label for="sound">音效 (发射/爆炸):</label>
+                    <input type="checkbox" id="sound" checked style="transform: scale(1.5);">
+                </div>
+                <div class="setting-item">
+                    <label for="game-mode">游戏模式:</label>
+                    <select id="game-mode" style="font-size: 16px;">
+                        <option value="single">单人模式</option>
+                        <option value="double">双人模式</option>
+                    </select>
+                </div>
+                <div class="setting-item">
+                    <label for="bullet-direction">炮弹发射方向:</label>
+                    <select id="bullet-direction" style="font-size: 16px;">
+                        <option value="up">仅向上发射</option>
+                        <option value="free" selected>自由控制 (跟随鼠标/移动)</option>
+                    </select>
+                </div>
+            </div>
+            <button id="startGameFromMenuBtn" style="font-size: 24px; padding: 15px 40px; transform: scale(1.1); margin-top: 15px; box-shadow: 0 0 20px var(--secondary-color);">🔥 立即出击！</button>
+        </div>
+        
+        <!-- 选关选难度页面 -->
+        <div class="level-select-screen" id="levelSelectScreen" style="display: none;">
+            <h2>🎯 选关选难度</h2>
+            <div class="level-select">
+                <div class="levels">
+                    <button class="level-btn" data-level="1">关卡 1</button>
+                    <button class="level-btn" data-level="2">关卡 2</button>
+                    <button class="level-btn" data-level="3">关卡 3</button>
+                    <button class="level-btn" data-level="4">关卡 4</button>
+                    <button class="level-btn" data-level="5">关卡 5</button>
+                </div>
+            </div>
+            <div class="difficulty-select">
+                <div class="difficulties">
+                    <button class="difficulty-btn" data-difficulty="easy">简单</button>
+                    <button class="difficulty-btn" data-difficulty="normal" style="border: 3px solid var(--secondary-color)">普通</button>
+                    <button class="difficulty-btn" data-difficulty="hard">困难</button>
+                </div>
+            </div>
+            
+            <!-- 完整的操作说明面板（常驻在选关界面） -->
+            <div class="level-instruction-panel">
+                <b style="color: var(--secondary-color); font-size: 16px;">🎮 详细操作指南：</b><br>
+                <b>【单人模式】</b> 鼠标拖动 <b>或</b> WASD/方向键移动；自动射击 <b>或</b> 空格键射击。<br>
+                <b>【双人模式】</b> P1使用WASD+空格；P2使用方向键+回车键(Enter)。<br>
+                <b>【全屏大招】</b> 遇到危机按 <b style="color:red;">B</b> 键全屏清敌 (需提前在商店购买核弹)。<br>
+                <b style="color:#ff8c00;">【进阶提示】</b> 想一次发射更多子弹？去主界面的【商店】购买【火力增强】！
+            </div>
+
+            <div class="selected-info" style="background: white; padding: 10px 20px; border-radius: 10px; margin: 10px; font-size: 16px;">
+                <span>已选关卡: <b id="selectedLevel" style="color:red">1</b> | </span>
+                <span>已选难度: <b id="selectedDifficulty" style="color:red">普通</b></span>
+            </div>
+            <div>
+                <button class="confirm-btn" id="confirmBtn">确定</button>
+                <button class="back-btn" id="backBtn">返回</button>
+            </div>
+        </div>
+        
+        <!-- 战机选择页面 (含 DIY) -->
+        <div class="plane-select-screen" id="planeSelectScreen" style="display: none;">
+            <h2 style="margin: 10px 0;">✈️ 选择你的战机</h2>
+            <div class="planes-container" id="planesContainer">
+                <div class="plane-option active" data-plane="normal">
+                    <div class="plane-preview"><img src="BgSub_1_(1).png" alt="棉花糖战机" style="width: 100%; height: 100px; object-fit: contain;"></div>
+                    <h3>棉花糖</h3>
+                    <div class="plane-stats">
+                        <div class="stat-item">速度: <span>★★★</span></div>
+                        <div class="stat-item">火力: <span>★★★</span> (初始1发)</div>
+                        <div class="stat-item">生命: <span>★★★</span></div>
+                    </div>
+                </div>
+                <div class="plane-option" data-plane="speed">
+                    <div class="plane-preview"><img src="BgSub_1_(2).png" alt="极速星" style="width: 100%; height: 100px; object-fit: contain;"></div>
+                    <h3>极速星</h3>
+                    <div class="plane-stats">
+                        <div class="stat-item">速度: <span>★★★★★</span></div>
+                        <div class="stat-item">火力: <span>★★</span> (初始1发)</div>
+                        <div class="stat-item">生命: <span>★★</span></div>
+                    </div>
+                </div>
+                <div class="plane-option" data-plane="power">
+                    <div class="plane-preview"><img src="BgSub_1_(3).png" alt="重炮手" style="width: 100%; height: 100px; object-fit: contain;"></div>
+                    <h3>重炮手</h3>
+                    <div class="plane-stats">
+                        <div class="stat-item">速度: <span>★★</span></div>
+                        <div class="stat-item">火力: <span>★★★★★</span> (初始2发)</div>
+                        <div class="stat-item">生命: <span>★★★</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- DIY 区域 -->
+            <div class="diy-section" style="width: 80%; max-width: 600px; text-align: center;">
+                <h3 style="margin: 5px 0; color: var(--secondary-color);">✨ DIY 专属战机 ✨</h3>
+                <p style="font-size: 14px; margin: 5px 0; color: #666;">传任意图片(人物/植物/小动物)，推荐使用 <a href="https://zh.bgsub.com/webapp/" target="_blank" style="color:blue; font-weight:bold;">BgSub</a> 抠出透明背景图后上传！</p>
+                <div style="display: flex; gap: 15px; justify-content: center; align-items: center; margin-top: 15px;">
+                    <input type="text" id="diyName" placeholder="为战机起个名字" style="width: 200px; font-size: 14px;">
+                    <input type="file" id="diyUpload" accept="image/*" style="width: 220px; font-size: 14px; cursor: pointer;">
+                </div>
+            </div>
+
+            <div style="margin-top: 15px;">
+                <button class="confirm-plane-btn" id="confirmPlaneBtn" style="font-size: 18px;">确认选择</button>
+                <button class="back-btn" id="planeSelectBackBtn" style="font-size: 18px;">返回</button>
+            </div>
+        </div>
+        
+        <!-- 暂停界面 -->
+        <div class="pause-screen" id="pauseScreen" style="display: none;">
+            <h2 style="font-size: 48px;">游戏暂停</h2>
+            <button class="resume-btn" id="resumeBtn" style="font-size: 20px; padding: 15px 30px;">▶️ 继续游戏</button>
+            <button class="restart-btn" id="restartBtn">🔄 重新开始</button>
+            <button class="menu-btn" id="menuBtn">🏠 返回菜单</button>
+        </div>
+        
+        <!-- 游戏结束界面 -->
+        <div class="game-over-screen" id="gameOverScreen" style="display: none;">
+            <h2 id="gameOverTitle" style="font-size: 60px; margin-bottom: 10px;">再接再励</h2>
+            <p class="game-over-hint" style="font-size: 20px;">战斗结束啦~ 积分可以在商店购买多发子弹哦！</p>
+            <div style="background: white; padding: 30px; border-radius: 15px; margin-bottom: 20px; text-align: center; box-shadow: 0 10px 20px rgba(0,0,0,0.1);">
+                <p style="margin: 5px 0; font-size: 20px;">你的得分: <b id="finalScore" style="color:var(--secondary-color); font-size:36px;">0</b></p>
+                <p style="margin: 10px 0 0 0; font-size: 16px; color: gray;">最高记录: <span id="highScore">0</span></p>
+            </div>
+            <div class="game-over-buttons">
+                <button class="restart-btn" id="gameOverRestartBtn" style="font-size: 20px;">再来一次</button>
+                <button class="menu-btn" id="gameOverMenuBtn" style="font-size: 20px;">返回主菜单</button>
+            </div>
+        </div>
+        
+        <!-- Boss战界面 -->
+        <div class="boss-screen" id="bossScreen" style="display: none;">
+            <h2 style="color: red; text-shadow: 3px 3px 0 white; font-size: 60px;">⚠️ Boss即将来临! ⚠️</h2>
+            <div class="boss-countdown" id="bossCountdown">3</div>
+        </div>
+        
+        <!-- 特效 -->
+        <div class="victory-effect" id="victoryEffect" style="display: none;"><div class="victory-text">🎉 完美通关！ 🎉</div></div>
+        <div class="defeat-effect" id="defeatEffect" style="display: none;"><div class="defeat-text">💥 战机坠毁 💥</div></div>
+        
+        <!-- 商店界面 -->
+        <div class="store-screen" id="storeScreen" style="display: none;">
+            <h2 style="font-size: 36px; margin: 10px;">🛒 棉花糖补给站 🛒</h2>
+            <div class="store-info" style="font-size: 18px;">当前可用积分: <b id="storeScore" style="color:#ff8c00;font-size:28px;">0</b></div>
+            <p style="color: #666; font-size: 14px; margin: 0 0 15px 0;">(购买的增益效果将在下一次开局自动生效)</p>
+            
+            <div class="store-items" style="max-width: 800px;">
+                <div class="store-item" data-item="power-up" data-price="800" style="border-color: #ff69b4; border-width: 3px;">
+                    <h3 style="color: #ff1493;">🔥 火力增强</h3>
+                    <p style="font-size: 12px; color:#555;">核心！增加 1 发同时发射的子弹数量 (最多5发)</p>
+                    <p class="item-price">800 积分</p>
+                    <button class="buy-btn">购买</button>
+                </div>
+                <div class="store-item" data-item="nuke" data-price="2000">
+                    <h3>☢️ 全屏核弹</h3>
+                    <p style="font-size: 12px; color:#555;">游戏中按 B 键秒杀全屏所有敌人</p>
+                    <p class="item-price">2000 积分</p>
+                    <button class="buy-btn">购买</button>
+                </div>
+                <div class="store-item" data-item="extra-life" data-price="1000">
+                    <h3>💖 额外生命</h3>
+                    <p style="font-size: 12px; color:#555;">基础生命值 +1</p>
+                    <p class="item-price">1000 积分</p>
+                    <button class="buy-btn">购买</button>
+                </div>
+                <div class="store-item" data-item="shield" data-price="500">
+                    <h3>🛡️ 开局护盾</h3>
+                    <p style="font-size: 12px; color:#555;">抵挡一次致命伤害</p>
+                    <p class="item-price">500 积分</p>
+                    <button class="buy-btn">购买</button>
+                </div>
+                <div class="store-item" data-item="score-boost" data-price="1500">
+                    <h3>⭐ 得分翻倍</h3>
+                    <p style="font-size: 12px; color:#555;">本局游戏获得双倍积分奖励</p>
+                    <p class="item-price">1500 积分</p>
+                    <button class="buy-btn">购买</button>
+                </div>
+                <div class="store-item" data-item="invincibility" data-price="1200">
+                    <h3>✨ 开局无敌</h3>
+                    <p style="font-size: 12px; color:#555;">开局获得超长无敌时间</p>
+                    <p class="item-price">1200 积分</p>
+                    <button class="buy-btn">购买</button>
+                </div>
+            </div>
+            <button class="back-btn" id="storeBackBtn" style="margin-top: 20px; font-size: 18px;">返回主菜单</button>
+        </div>
+    </div>
+
+    <!-- ================= 音频播放器 (预加载 + 最大音量) ================= -->
+    <audio id="bgmAudio" loop preload="auto">
+        <source src="TrReturn - Ticking away（流光似箭）（伴奏）_2.mp3" type="audio/mpeg">
+        您的浏览器不支持 audio 元素。
+    </audio>
+
+    <!-- ================= 游戏核心逻辑 ================= -->
+    <script>
+        // DOM 元素加载完成后立刻强制预加载音频并设置最大音量
+        window.addEventListener('DOMContentLoaded', () => {
+            const bgm = document.getElementById('bgmAudio');
+            bgm.volume = 1.0; // 声音开满
+            bgm.load();       // 强制浏览器立刻抓取音频数据
+        });
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const gameContainer = document.getElementById('gameContainer');
+        
+        let logicalWidth = 1000;
+        let logicalHeight = 650;
+        
+        // 彻底解决 Canvas 尺寸与全屏适配问题
+        function resizeCanvas() {
+            // 获取容器实际像素大小
+            const containerWidth = gameContainer.clientWidth || window.innerWidth;
+            const containerHeight = (gameContainer.clientHeight || window.innerHeight) - 120; // 减去头部 UI 高度
+            
+            logicalWidth = containerWidth;
+            logicalHeight = containerHeight;
+            
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = logicalWidth * dpr;
+            canvas.height = logicalHeight * dpr;
+            canvas.style.width = logicalWidth + 'px';
+            canvas.style.height = logicalHeight + 'px';
+            ctx.setTransform(1, 0, 0, 1, 0, 0); 
+            ctx.scale(dpr, dpr);
+        }
+
+        // 使用 ResizeObserver 监听全屏时的精确尺寸变化，保证 Canvas 永不模糊
+        const resizeObserver = new ResizeObserver(() => {
+            resizeCanvas();
+        });
+        resizeObserver.observe(gameContainer);
+
+        const STATE = { START: 0, MENU: 1, PLAYING: 2, PAUSED: 3, GAMEOVER: 4, BOSS_INCOMING: 5 };
+        let currentState = STATE.START;
+
+        const gameData = {
+            score1: 0, score2: 0, totalScore: parseInt(localStorage.getItem('mt_score')) || 5000, 
+            highScore: parseInt(localStorage.getItem('mt_highscore')) || 0,
+            lives: 3, maxLives: 3, combo: 0, comboTimer: 0, level: 1, difficulty: 'normal',
+            mode: 'single', bulletDir: 'free', selectedPlane: 'normal',
+            frame: 0, lastTime: 0, difficultyMult: 1, bossActive: false,
+            bgmMuted: false
+        };
+
+        const buffs = { shield: false, powerOffset: 0, scoreBoost: 1, nukes: 0, invincibleTimer: 0 };
+        const keys = {};
+        const mouse = { x: logicalWidth/2, y: logicalHeight/2, down: false };
+        
+        const planeStats = {
+            'normal': { speed: 8, fireRate: 15, power: 1, hp: 3, emoji: '✈️' },
+            'speed':  { speed: 12, fireRate: 10, power: 1, hp: 2, emoji: '⚡' },
+            'power':  { speed: 6, fireRate: 20, power: 2, hp: 3, emoji: '🔥' } 
+        };
+
+        const images = {};
+        function drawSprite(ctx, src, x, y, w, h, fallbackEmoji, customImgObj = null) {
+            if (customImgObj) {
+                ctx.drawImage(customImgObj, x, y, w, h);
+                return;
+            }
+            if (!images[src]) {
+                const img = new Image();
+                img.src = src;
+                images[src] = img;
+            }
+            if (images[src].complete && images[src].naturalWidth > 0) {
+                ctx.drawImage(images[src], x, y, w, h);
+            } else {
+                ctx.font = `${w*0.8}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(fallbackEmoji, x + w/2, y + h/2);
+            }
+        }
+
+        // ================= 极速 BGM 系统 =================
+        const bgmAudio = document.getElementById('bgmAudio');
+
+        function startBGM() {
+            if (!gameData.bgmMuted) {
+                // 如果音频播放器不在播放状态，强制触发
+                if (bgmAudio.paused) {
+                    const playPromise = bgmAudio.play();
+                    if (playPromise !== undefined) {
+                        playPromise.catch(error => console.log("等待用户手势以播放音频: ", error));
+                    }
+                }
+            }
+        }
+
+        function stopBGM() {
+            bgmAudio.pause();
+        }
+
+        document.getElementById('globalBgmBtn').onclick = () => {
+            gameData.bgmMuted = !gameData.bgmMuted;
+            document.getElementById('globalBgmBtn').innerText = gameData.bgmMuted ? '🔇 BGM: 关' : '🎵 BGM: 开';
+            if (!gameData.bgmMuted) startBGM(); else stopBGM();
+        };
+
+        // 各种合成音效（开火、受击等）
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx;
+        function playTone(freq, type, duration, vol=0.1) {
+            if (!document.getElementById('sound').checked) return;
+            if(!audioCtx) {
+                audioCtx = new AudioContext();
+                if(audioCtx.state === 'suspended') audioCtx.resume();
+            }
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type; osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + duration);
+        }
+
+        /* ================= 核心对象类 ================= */
+        class Player {
+            constructor(isP2 = false) {
+                this.isP2 = isP2;
+                this.reset();
+            }
+            reset() {
+                const stats = planeStats[gameData.selectedPlane];
+                this.w = 80; this.h = 80; 
+                this.x = this.isP2 ? logicalWidth*0.6 : logicalWidth*0.4;
+                this.y = logicalHeight - 100;
+                this.speed = stats.speed;
+                this.fireRate = stats.fireRate;
+                this.basePower = stats.power;
+                this.power = this.basePower + buffs.powerOffset;
+                this.maxHp = stats.hp;
+                this.hp = this.maxHp;
+                this.emoji = stats.emoji;
+                this.customImg = stats.customImg || null;
+                this.cooldown = 0;
+                this.invincible = buffs.invincibleTimer > 0 ? 300 : 60; 
+                this.shield = buffs.shield;
+                this.active = true;
+            }
+            update() {
+                if (!this.active) return;
+                let dx = 0, dy = 0, isShooting = true; 
+                
+                if (!this.isP2) {
+                    if (keys['w'] || keys['ArrowUp']) dy -= this.speed;
+                    if (keys['s'] || keys['ArrowDown']) dy += this.speed;
+                    if (keys['a'] || keys['ArrowLeft']) dx -= this.speed;
+                    if (keys['d'] || keys['ArrowRight']) dx += this.speed;
+                    
+                    if (mouse.down || (mouse.x !== logicalWidth/2 && gameData.mode === 'single')) {
+                        const dist = Math.hypot(mouse.x - (this.x+this.w/2), mouse.y - (this.y+this.h/2));
+                        if(dist > 5) {
+                            dx += (mouse.x - (this.x+this.w/2)) / dist * this.speed * 0.6;
+                            dy += (mouse.y - (this.y+this.h/2)) / dist * this.speed * 0.6;
+                        }
+                    }
+                } else {
+                    isShooting = keys['Enter']; 
+                    if (keys['ArrowUp']) dy -= this.speed;
+                    if (keys['ArrowDown']) dy += this.speed;
+                    if (keys['ArrowLeft']) dx -= this.speed;
+                    if (keys['ArrowRight']) dx += this.speed;
+                }
+
+                this.x = Math.max(0, Math.min(logicalWidth - this.w, this.x + dx));
+                this.y = Math.max(0, Math.min(logicalHeight - this.h, this.y + dy));
+
+                if (this.cooldown > 0) this.cooldown--;
+                if (isShooting && this.cooldown <= 0) {
+                    this.shoot(dx, dy);
+                    this.cooldown = this.fireRate;
+                }
+                if (this.invincible > 0) this.invincible--;
+            }
+            shoot(dx, dy) {
+                playTone(800 + Math.random()*200, 'sine', 0.1, 0.05);
+                let aimX = 0, aimY = -1;
+                if (gameData.bulletDir === 'free') {
+                    if (mouse.down && !this.isP2) {
+                        const mag = Math.hypot(mouse.x - (this.x+this.w/2), mouse.y - (this.y+this.h/2));
+                        if(mag > 0) { aimX = (mouse.x - (this.x+this.w/2))/mag; aimY = (mouse.y - (this.y+this.h/2))/mag; }
+                    } else if (dx !== 0 || dy !== 0) {
+                        const mag = Math.hypot(dx, dy); aimX = dx/mag; aimY = dy/mag;
+                    }
+                }
+                
+                const bSpeed = 15;
+                const pLvl = Math.min(5, this.power); 
+                for(let i=0; i<pLvl; i++) {
+                    let b = getPooledObject(pools.bullets);
+                    let angleOffset = (i - (pLvl-1)/2) * 0.15; 
+                    let rotX = aimX * Math.cos(angleOffset) - aimY * Math.sin(angleOffset);
+                    let rotY = aimX * Math.sin(angleOffset) + aimY * Math.cos(angleOffset);
+                    b.init(this.x + this.w/2, this.y, rotX * bSpeed, rotY * bSpeed, true, this.isP2);
+                }
+            }
+            hit() {
+                if(this.invincible > 0) return;
+                if(this.shield) { this.shield = false; this.invincible = 60; playTone(300, 'square', 0.2); return; }
+                
+                this.hp--; playTone(200, 'sawtooth', 0.3);
+                createParticles(this.x+this.w/2, this.y+this.h/2, '#ff0000', 20);
+                if(this.hp <= 0) {
+                    this.active = false; gameData.lives--; updateHUD();
+                    if(gameData.lives > 0) { setTimeout(() => this.reset(), 1000); }
+                    else { checkGameOver(); }
+                } else { this.invincible = 60; }
+            }
+            draw(ctx) {
+                if (!this.active) return;
+                if (this.invincible > 0 && Math.floor(Date.now() / 100) % 2 === 0) return; 
+                if (this.shield) { ctx.beginPath(); ctx.arc(this.x+this.w/2, this.y+this.h/2, this.w*0.7, 0, Math.PI*2); ctx.strokeStyle='cyan'; ctx.lineWidth=6; ctx.stroke(); }
+                
+                let src = `BgSub_1_(${this.isP2?2:1}).png`;
+                drawSprite(ctx, src, this.x, this.y, this.w, this.h, this.emoji, this.customImg);
+            }
+        }
+
+        class Enemy {
+            init(x, y, type, hp, speed) {
+                this.active = true; this.x = x; this.y = y; 
+                this.w = 70; this.h = 70; 
+                this.type = type; this.maxHp = hp; this.hp = hp; this.speed = speed;
+                const cuteEmojis = ['🧁', '🍩', '🍬', '🍭', '🍡', '👾', '😈', '👻'];
+                this.emoji = cuteEmojis[Math.floor(Math.random() * cuteEmojis.length)];
+            }
+            update() {
+                this.y += this.speed;
+                this.x += Math.sin(this.y * 0.05) * 2; 
+                if (this.y > logicalHeight) { this.active = false; gameData.combo = 0; updateHUD(); }
+            }
+            hit(dmg) {
+                this.hp -= dmg;
+                createParticles(this.x+this.w/2, this.y+this.h/2, '#ffa500', 5);
+                if (this.hp <= 0) {
+                    this.active = false; playTone(450, 'square', 0.1);
+                    createParticles(this.x+this.w/2, this.y+this.h/2, '#ff69b4', 25);
+                    gameData.combo++; gameData.comboTimer = 180;
+                    let pts = (this.type+1) * 10 * gameData.combo * buffs.scoreBoost;
+                    gameData.score1 += pts; updateHUD();
+                }
+            }
+            draw(ctx) {
+                drawSprite(ctx, 'enemy.png', this.x, this.y, this.w, this.h, this.emoji);
+                if(this.hp < this.maxHp) {
+                    ctx.fillStyle='red'; ctx.fillRect(this.x, this.y-8, this.w, 6);
+                    ctx.fillStyle='#32cd32'; ctx.fillRect(this.x, this.y-8, this.w * (this.hp/this.maxHp), 6);
+                }
+            }
+        }
+
+        class Boss {
+            constructor() { this.active = false; }
+            init() {
+                this.active = true; this.w = 200; this.h = 180; 
+                this.x = logicalWidth/2 - this.w/2; this.y = -200; 
+                this.maxHp = 150 * gameData.level * gameData.difficultyMult; this.hp = this.maxHp;
+                this.speed = 3 * gameData.difficultyMult; this.dir = 1;
+                playTone(150, 'sawtooth', 1.0, 0.4);
+            }
+            update() {
+                if(this.y < 30) this.y += 3;
+                else {
+                    this.x += this.speed * this.dir;
+                    if(this.x <= 0 || this.x + this.w >= logicalWidth) this.dir *= -1;
+                    
+                    if(Math.random() < 0.08 * gameData.difficultyMult) {
+                        for(let i=-4; i<=4; i++) {
+                            let b = getPooledObject(pools.bullets);
+                            b.init(this.x+this.w/2, this.y+this.h, i*1.5, 7, false);
+                        }
+                    }
+                }
+            }
+            hit(dmg) {
+                this.hp -= dmg;
+                createParticles(this.x+Math.random()*this.w, this.y+Math.random()*this.h, 'yellow', 10);
+                if(this.hp <= 0) {
+                    this.active = false; gameData.bossActive = false;
+                    createParticles(this.x+this.w/2, this.y+this.h/2, 'red', 100);
+                    playTone(100, 'square', 1.5, 0.6);
+                    gameData.score1 += 3000 * gameData.level;
+                    levelComplete();
+                }
+            }
+            draw(ctx) {
+                drawSprite(ctx, 'boss.png', this.x, this.y, this.w, this.h, '👿');
+                ctx.fillStyle='red'; ctx.fillRect(logicalWidth*0.1, 20, logicalWidth*0.8, 15);
+                ctx.fillStyle='lime'; ctx.fillRect(logicalWidth*0.1, 20, logicalWidth*0.8 * (this.hp/this.maxHp), 15);
+            }
+        }
+
+        class Bullet {
+            init(x, y, dx, dy, isPlayer, isP2=false) {
+                this.active = true; this.x = x; this.y = y; this.dx = dx; this.dy = dy;
+                this.isPlayer = isPlayer; this.isP2 = isP2; this.w = 12; this.h = 24; 
+            }
+            update() {
+                this.x += this.dx; this.y += this.dy;
+                if(this.x<0 || this.x>logicalWidth || this.y<0 || this.y>logicalHeight) this.active = false;
+            }
+            draw(ctx) {
+                ctx.fillStyle = this.isPlayer ? (this.isP2 ? '#1e90ff' : '#ff1493') : '#ff4500';
+                ctx.beginPath(); ctx.ellipse(this.x, this.y, this.w/2, this.h/2, Math.atan2(this.dy, this.dx)+Math.PI/2, 0, Math.PI*2); ctx.fill();
+            }
+        }
+
+        class Particle {
+            init(x, y, color, speed) {
+                this.active = true; this.x = x; this.y = y; this.color = color;
+                this.dx = (Math.random()-0.5)*speed*2; this.dy = (Math.random()-0.5)*speed*2;
+                this.life = 1.0; this.decay = Math.random()*0.04 + 0.02;
+            }
+            update() {
+                this.x += this.dx; this.y += this.dy; this.life -= this.decay;
+                if(this.life <= 0) this.active = false;
+            }
+            draw(ctx) {
+                ctx.globalAlpha = this.life; ctx.fillStyle = this.color;
+                ctx.beginPath(); ctx.arc(this.x, this.y, 6, 0, Math.PI*2); ctx.fill(); ctx.globalAlpha = 1.0;
+            }
+        }
+
+        const pools = { bullets: [], enemies: [], particles: [] };
+        function getPooledObject(pool) {
+            for(let i=0; i<pool.length; i++) if(!pool[i].active) return pool[i];
+            let obj = pool === pools.bullets ? new Bullet() : (pool === pools.enemies ? new Enemy() : new Particle());
+            pool.push(obj); return obj;
+        }
+        function createParticles(x, y, color, count) {
+            for(let i=0; i<count; i++) getPooledObject(pools.particles).init(x, y, color, 15);
+        }
+
+        let player1 = new Player(false);
+        let player2 = new Player(true);
+        let boss = new Boss();
+        let guideHideTimeout;
+
+        /* ================= UI 与控制交互 ================= */
+        const UI = {
+            screens: ['fullscreenStart', 'startScreen', 'levelSelectScreen', 'planeSelectScreen', 'pauseScreen', 'gameOverScreen', 'bossScreen', 'storeScreen'],
+            show: function(id) { 
+                this.screens.forEach(s => document.getElementById(s).style.display = (s===id ? 'flex' : 'none')); 
+            },
+            hideAll: function() { this.screens.forEach(s => document.getElementById(s).style.display = 'none'); }
+        };
+
+        // UI 按钮绑定（只要触发任意按钮，浏览器就允许自动播放 BGM）
+        document.getElementById('startNowBtn').onclick = () => { 
+            UI.show('startScreen'); 
+            startBGM(); 
+        };
+        
+        document.getElementById('levelSelectBtn').onclick = () => { UI.show('levelSelectScreen'); startBGM(); };
+        document.getElementById('planeSelectBtn').onclick = () => { UI.show('planeSelectScreen'); startBGM(); };
+        document.getElementById('storeBtn').onclick = () => { document.getElementById('storeScore').innerText = gameData.totalScore; UI.show('storeScreen'); startBGM(); };
+        
+        ['backBtn', 'planeSelectBackBtn', 'storeBackBtn'].forEach(id => {
+            document.getElementById(id).onclick = () => UI.show('startScreen');
+        });
+
+        document.getElementById('startGameFromMenuBtn').onclick = () => startGame();
+        document.getElementById('confirmBtn').onclick = () => UI.show('startScreen'); 
+        document.getElementById('confirmPlaneBtn').onclick = () => UI.show('startScreen');
+
+        document.getElementById('pauseBtn').onclick = () => { 
+            if(currentState === STATE.PLAYING) { 
+                currentState = STATE.PAUSED; 
+                UI.show('pauseScreen'); 
+                // 暂停时显示提示，以便查看
+                document.getElementById('inGameGuide').style.display = 'block';
+                document.getElementById('inGameGuide').style.opacity = '1';
+                clearTimeout(guideHideTimeout);
+            } 
+        };
+        document.getElementById('resumeBtn').onclick = () => { 
+            currentState = STATE.PLAYING; 
+            UI.hideAll(); 
+            // 继续后提示继续渐隐
+            guideHideTimeout = setTimeout(() => {
+                document.getElementById('inGameGuide').style.opacity = '0';
+                setTimeout(() => document.getElementById('inGameGuide').style.display = 'none', 1500);
+            }, 3000);
+        };
+        
+        document.getElementById('restartBtn').onclick = () => startGame();
+        document.getElementById('menuBtn').onclick = () => { UI.show('startScreen'); };
+        
+        document.getElementById('gameOverRestartBtn').onclick = () => startGame();
+        document.getElementById('gameOverMenuBtn').onclick = () => { currentState = STATE.MENU; UI.show('startScreen'); };
+
+        // 真正的原生全屏调用
+        document.getElementById('fullscreenBtn').onclick = () => {
+            if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+                if (gameContainer.requestFullscreen) {
+                    gameContainer.requestFullscreen();
+                } else if (gameContainer.webkitRequestFullscreen) { // Safari
+                    gameContainer.webkitRequestFullscreen();
+                } else if (gameContainer.msRequestFullscreen) { // IE11
+                    gameContainer.msRequestFullscreen();
+                }
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                } else if (document.webkitExitFullscreen) {
+                    document.webkitExitFullscreen();
+                }
+            }
+        };
+
+        // DIY 图片上传处理
+        document.getElementById('diyUpload').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if(!file) return;
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const img = new Image();
+                img.onload = function() {
+                    const name = document.getElementById('diyName').value || 'DIY专属战机';
+                    planeStats['diy'] = { speed: 10, fireRate: 12, power: 2, hp: 5, emoji: '🌟', customImg: img }; 
+                    
+                    const container = document.getElementById('planesContainer');
+                    const oldDiy = container.querySelector('[data-plane="diy"]');
+                    if(oldDiy) oldDiy.remove();
+                    
+                    const html = `
+                        <div class="plane-option active" data-plane="diy">
+                            <div class="plane-preview"><img src="${img.src}" style="width: 100%; height: 100px; object-fit: contain;"></div>
+                            <h3>${name}</h3>
+                            <div class="plane-stats">
+                                <div class="stat-item" style="color:var(--secondary-color);font-weight:bold;">✨ 专属神级属性 ✨</div>
+                                <div class="stat-item">默认发射多发子弹！</div>
+                            </div>
+                        </div>
+                    `;
+                    document.querySelectorAll('.plane-option').forEach(o=>o.classList.remove('active'));
+                    container.insertAdjacentHTML('beforeend', html);
+                    gameData.selectedPlane = 'diy';
+                    bindPlaneSelect();
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        function bindPlaneSelect() {
+            document.querySelectorAll('.plane-option').forEach(opt => {
+                opt.onclick = (e) => {
+                    document.querySelectorAll('.plane-option').forEach(o=>o.classList.remove('active'));
+                    opt.classList.add('active');
+                    gameData.selectedPlane = opt.dataset.plane;
+                }
+            });
+        }
+        bindPlaneSelect();
+
+        document.querySelectorAll('.level-btn').forEach(btn => {
+            btn.onclick = (e) => { gameData.level = parseInt(e.target.dataset.level); document.getElementById('selectedLevel').innerText = gameData.level; }
+        });
+        document.querySelectorAll('.difficulty-btn').forEach(btn => {
+            btn.onclick = (e) => { 
+                document.querySelectorAll('.difficulty-btn').forEach(b=>b.style.border='none');
+                e.target.style.border='3px solid var(--secondary-color)';
+                gameData.difficulty = e.target.dataset.difficulty; 
+                document.getElementById('selectedDifficulty').innerText = e.target.innerText;
+                gameData.difficultyMult = gameData.difficulty === 'easy' ? 0.6 : (gameData.difficulty === 'hard' ? 1.5 : 1.0);
+            }
+        });
+
+        document.querySelectorAll('.buy-btn').forEach(btn => {
+            btn.onclick = (e) => {
+                const itemDiv = e.target.parentElement;
+                const price = parseInt(itemDiv.dataset.price);
+                const item = itemDiv.dataset.item;
+                if(gameData.totalScore >= price) {
+                    gameData.totalScore -= price;
+                    document.getElementById('storeScore').innerText = gameData.totalScore;
+                    localStorage.setItem('mt_score', gameData.totalScore);
+                    if(item==='extra-life') gameData.lives++;
+                    if(item==='shield') buffs.shield = true;
+                    if(item==='power-up') {
+                        buffs.powerOffset++; 
+                        showHint(`已购买火力！开局将发射 ${planeStats[gameData.selectedPlane].power + buffs.powerOffset} 发子弹！`);
+                    }
+                    if(item==='score-boost') buffs.scoreBoost = 2;
+                    if(item==='nuke') buffs.nukes++;
+                    if(item==='invincibility') buffs.invincibleTimer = 300;
+                    
+                    e.target.innerText = '已购买生效'; e.target.style.background = 'gray'; e.target.disabled = true;
+                } else { alert('积分不够呀！再去战斗多赚点吧~'); }
+            }
+        });
+
+        document.getElementById('game-mode').onchange = (e) => gameData.mode = e.target.value;
+        document.getElementById('bullet-direction').onchange = (e) => gameData.bulletDir = e.target.value;
+
+        window.onkeydown = (e) => { keys[e.key] = true; if(e.key.toLowerCase()==='b') useNuke(); if(e.key.toLowerCase()==='p') document.getElementById('pauseBtn').click(); };
+        window.onkeyup = (e) => { keys[e.key] = false; };
+        
+        canvas.onmousedown = () => mouse.down = true;
+        canvas.onmouseup = () => mouse.down = false;
+        canvas.onmousemove = (e) => { 
+            const rect = canvas.getBoundingClientRect(); 
+            const scaleX = logicalWidth / rect.width;
+            const scaleY = logicalHeight / rect.height;
+            mouse.x = (e.clientX - rect.left) * scaleX; 
+            mouse.y = (e.clientY - rect.top) * scaleY; 
+        };
+        
+        canvas.ontouchstart = (e) => { mouse.down = true; updateTouch(e); e.preventDefault(); };
+        canvas.ontouchend = () => mouse.down = false;
+        canvas.ontouchmove = (e) => { updateTouch(e); e.preventDefault(); };
+        function updateTouch(e) { 
+            const rect = canvas.getBoundingClientRect(); 
+            const scaleX = logicalWidth / rect.width;
+            const scaleY = logicalHeight / rect.height;
+            mouse.x = (e.touches[0].clientX - rect.left) * scaleX; 
+            mouse.y = (e.touches[0].clientY - rect.top) * scaleY; 
+        }
+
+        function showHint(text) {
+            const hint = document.getElementById('gameHints');
+            document.getElementById('hintsContent').innerText = text;
+            hint.style.opacity = 1; setTimeout(() => hint.style.opacity = 0, 3000);
+        }
+
+        function useNuke() {
+            if(buffs.nukes > 0 && currentState === STATE.PLAYING) {
+                buffs.nukes--; showHint('使用了全屏核弹！敌方全灭！'); playTone(100, 'square', 1.0, 1.0);
+                createParticles(logicalWidth/2, logicalHeight/2, 'white', 200);
+                pools.enemies.forEach(e => { if(e.active) e.hit(9999); });
+                pools.bullets.forEach(b => { if(b.active && !b.isPlayer) b.active = false; });
+            } else if (buffs.nukes <= 0 && currentState === STATE.PLAYING) {
+                showHint('核弹数量不足，请去商店购买！');
+            }
+        }
+
+        /* ================= 主循环控制 ================= */
+        function startGame() {
+            startBGM(); // 再次确保 BGM 在出击时播放
+            
+            // 处理游戏内引导渐隐逻辑 (开局显示，8秒后渐隐，防止挡视野)
+            const guide = document.getElementById('inGameGuide');
+            guide.style.display = 'block';
+            guide.style.opacity = '1';
+            clearTimeout(guideHideTimeout);
+            guideHideTimeout = setTimeout(() => {
+                guide.style.opacity = '0';
+                setTimeout(() => guide.style.display = 'none', 1500); // 等待淡出动画结束
+            }, 8000); 
+
+            gameData.score1 = 0; gameData.score2 = 0; gameData.combo = 0;
+            if(!buffs.invincibleTimer) gameData.lives = gameData.maxLives; 
+            pools.bullets.forEach(b => b.active = false);
+            pools.enemies.forEach(e => e.active = false);
+            pools.particles.forEach(p => p.active = false);
+            
+            player1.reset(); player1.power = player1.basePower + buffs.powerOffset;
+            player2.active = (gameData.mode === 'double'); if(player2.active) { player2.reset(); player2.power = player2.basePower + buffs.powerOffset; }
+            boss.active = false; gameData.bossActive = false; gameData.frame = 0;
+            
+            UI.hideAll(); currentState = STATE.PLAYING; updateHUD();
+        }
+
+        function levelComplete() {
+            document.getElementById('victoryEffect').style.display = 'flex';
+            setTimeout(() => {
+                document.getElementById('victoryEffect').style.display = 'none';
+                if(gameData.level < 5) { gameData.level++; showHint('太棒了，进入下一关！难度上升！'); startGame(); } 
+                else { checkGameOver(true); }
+            }, 3000);
+        }
+
+        function checkGameOver(win = false) {
+            currentState = STATE.GAMEOVER;
+            UI.hideAll();
+            gameData.totalScore += (gameData.score1 + gameData.score2);
+            localStorage.setItem('mt_score', gameData.totalScore);
+            
+            const currentTotal = gameData.score1 + gameData.score2;
+            if(currentTotal > gameData.highScore) { gameData.highScore = currentTotal; localStorage.setItem('mt_highscore', gameData.highScore); }
+            
+            document.getElementById('finalScore').innerText = currentTotal;
+            document.getElementById('highScore').innerText = gameData.highScore;
+            document.getElementById('gameOverTitle').innerText = win ? '🎉 完美通关！' : '再接再励 💥';
+            document.getElementById('gameOverTitle').style.color = win ? 'gold' : '#696969';
+            
+            const effect = win ? 'victoryEffect' : 'defeatEffect';
+            document.getElementById(effect).style.display = 'flex';
+            setTimeout(() => { document.getElementById(effect).style.display = 'none'; UI.show('gameOverScreen'); }, 2500);
+            
+            Object.keys(buffs).forEach(k => { if(k!=='nukes') buffs[k] = false; buffs.powerOffset=0; buffs.scoreBoost=1; });
+            
+            document.querySelectorAll('.buy-btn').forEach(btn => {
+                btn.innerText = '购买'; btn.style.background = ''; btn.disabled = false;
+            });
+        }
+
+        function updateHUD() {
+            document.getElementById('score').innerText = gameData.score1;
+            document.getElementById('score2').innerText = gameData.score2;
+            document.getElementById('lives').innerText = gameData.lives;
+            document.getElementById('combo').innerText = gameData.combo;
+            document.getElementById('level').innerText = gameData.level;
+            document.getElementById('power').innerText = player1.power;
+        }
+
+        function checkCollision(r1, r2) {
+            const tolerance = 15; // 容错范围，防止擦边死亡
+            return r1.x + tolerance < r2.x + r2.w - tolerance && 
+                   r1.x + r1.w - tolerance > r2.x + tolerance && 
+                   r1.y + tolerance < r2.y + r2.h - tolerance && 
+                   r1.y + r1.h - tolerance > r2.y + tolerance;
+        }
+
+        function spawnEnemy() {
+            let spawnRate = 60 - gameData.level * 6; 
+            if(gameData.frame % Math.max(15, spawnRate) === 0 && !gameData.bossActive) {
+                let type = Math.floor(Math.random() * 3);
+                let hp = (type + 1) * gameData.difficultyMult * gameData.level;
+                let speed = (Math.random() * 3 + 2) * gameData.difficultyMult;
+                let x = Math.random() * (logicalWidth - 80);
+                getPooledObject(pools.enemies).init(x, -80, type, hp, speed);
+            }
+        }
+
+        function update(timestamp) {
+            if(currentState !== STATE.PLAYING) return;
+            gameData.frame++;
+
+            if(gameData.comboTimer > 0) {
+                gameData.comboTimer--;
+                if(gameData.comboTimer <= 0) { gameData.combo = 0; updateHUD(); }
+            }
+
+            if(gameData.frame > 0 && gameData.frame % (1500 + gameData.level*400) === 0 && !gameData.bossActive) {
+                gameData.bossActive = true; currentState = STATE.BOSS_INCOMING; UI.show('bossScreen');
+                let count = 3; document.getElementById('bossCountdown').innerText = count;
+                let timer = setInterval(() => {
+                    count--; document.getElementById('bossCountdown').innerText = count;
+                    if(count<=0) { clearInterval(timer); UI.hideAll(); currentState = STATE.PLAYING; boss.init(); }
+                }, 1000);
+            }
+
+            player1.update(); player2.update();
+            if(boss.active) boss.update();
+            spawnEnemy();
+
+            pools.enemies.forEach(e => { if(e.active) e.update(); });
+            pools.particles.forEach(p => { if(p.active) p.update(); });
+
+            pools.bullets.forEach(b => {
+                if(!b.active) return;
+                b.update();
+                if(b.isPlayer) {
+                    pools.enemies.forEach(e => {
+                        if(e.active && checkCollision(b, e)) { b.active = false; e.hit(b.isP2 ? player2.power : player1.power); }
+                    });
+                    if(boss.active && checkCollision(b, boss)) { b.active = false; boss.hit(b.isP2 ? player2.power : player1.power); }
+                } else {
+                    if(player1.active && checkCollision(b, player1)) { b.active = false; player1.hit(); }
+                    if(player2.active && checkCollision(b, player2)) { b.active = false; player2.hit(); }
+                }
+            });
+
+            pools.enemies.forEach(e => {
+                if(!e.active) return;
+                if(player1.active && checkCollision(e, player1)) { player1.hit(); e.hit(999); }
+                if(player2.active && checkCollision(e, player2)) { player2.hit(); e.hit(999); }
+            });
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, logicalWidth, logicalHeight);
+            if(gameData.bossActive) {
+                ctx.fillStyle = 'rgba(255, 182, 193, 0.4)'; 
+                ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+            }
+
+            ctx.fillStyle = 'rgba(255,255,255,0.8)';
+            for(let i=0; i<8; i++) {
+                let cy = (gameData.frame*1.2 + i*150) % logicalHeight;
+                ctx.beginPath(); ctx.ellipse(150 + (i%3)*300, cy, 60 + i*5, 20, 0, 0, Math.PI*2); ctx.fill();
+            }
+
+            if(currentState === STATE.PLAYING) {
+                pools.enemies.forEach(e => { if(e.active) e.draw(ctx); });
+                if(boss.active) boss.draw(ctx);
+                pools.bullets.forEach(b => { if(b.active) b.draw(ctx); });
+                pools.particles.forEach(p => { if(p.active) p.draw(ctx); });
+                player1.draw(ctx); player2.draw(ctx);
+            }
+        }
+
+        function loop(timestamp) {
+            let dt = timestamp - gameData.lastTime;
+            if(dt > 16) { 
+                update(timestamp);
+                draw();
+                gameData.lastTime = timestamp;
+            }
+            requestAnimationFrame(loop);
+        }
+        requestAnimationFrame(loop);
+
+    </script>
+</body>
+</html>
